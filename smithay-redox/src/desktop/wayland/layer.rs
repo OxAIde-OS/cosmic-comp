@@ -413,7 +413,22 @@ impl LayerMap {
                 // we would send a wrong size to the client and also violate
                 // the spec by sending a configure event before a prior commit.
                 if size_changed && initial_configure_sent {
-                    layer.0.surface.send_pending_configure();
+                    let serial = layer.0.surface.send_pending_configure();
+                    tracing::warn!(
+                        "SP3 arrange: configure for layer {:?}: size {:?} location {:?} -> serial {:?}",
+                        layer.wl_surface().id(),
+                        size,
+                        location,
+                        serial
+                    );
+                } else {
+                    tracing::warn!(
+                        "SP3 arrange: NO configure for layer {:?}: size {:?} size_changed {} initial_configure_sent {}",
+                        layer.wl_surface().id(),
+                        size,
+                        size_changed,
+                        initial_configure_sent
+                    );
                 }
 
                 {
