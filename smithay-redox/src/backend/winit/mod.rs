@@ -321,7 +321,7 @@ pub struct WinitGraphicsBackend<R> {
 
 impl<R> WinitGraphicsBackend<R>
 where
-    R: Bind<EGLSurface>,
+    R: Bind<EGLSurface> + Bind<GlesTexture> + Offscreen<GlesTexture> + ExportMem,
     crate::backend::SwapBuffersError: From<R::Error>,
 {
     /// Window size of the underlying window
