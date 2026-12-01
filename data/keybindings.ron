@@ -101,6 +101,12 @@
     (modifiers: [Super], key: "f"): System(HomeFolder),
     (modifiers: [Super], key: "space"): System(InputSourceSwitch),
     (modifiers: [Super], key: "t"): System(Terminal),
+    // Orbital consumes Super+key combinations itself (they never reach the comp), so
+    // the same actions are also bound to keys Orbital passes through.
+    (modifiers: [Ctrl, Alt], key: "t"): System(Terminal),
+    (modifiers: [Ctrl, Alt], key: "a"): System(AppLibrary),
+    (modifiers: [Ctrl, Alt], key: "space"): System(Launcher),
+    (modifiers: [Alt], key: "space"): System(Launcher),
 
     (modifiers: [Super], key: "a"): System(AppLibrary),
     (modifiers: [Super], key: "w"): System(WorkspaceOverview),
