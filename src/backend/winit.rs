@@ -49,6 +49,28 @@ impl WinitState {
     #[profiling::function]
     pub fn render_output(&mut self, state: &mut Common) -> Result<()> {
         crate::wayland::handlers::compositor::flush_commit_stats();
+        {
+            // SP3 diagnostics: where the layer surfaces are, every 5 s
+            static LAST: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+            let mut last = LAST.lock().unwrap();
+            if last.map_or(true, |t| t.elapsed().as_secs() >= 5) {
+                *last = Some(std::time::Instant::now());
+                use smithay::reexports::wayland_server::Resource as _;
+                let map = smithay::desktop::layer_map_for_output(&self.output);
+                let layers: Vec<String> = map
+                    .layers()
+                    .map(|l| {
+                        format!(
+                            "#{} {:?} geo {:?}",
+                            l.wl_surface().id().protocol_id(),
+                            l.layer(),
+                            map.layer_geometry(l)
+                        )
+                    })
+                    .collect();
+                tracing::warn!("SP3 layers on {}: {}", self.output.name(), layers.join("; "));
+            }
+        }
         let age = self.backend.buffer_age().unwrap_or(0);
         let (renderer, mut fb) = self
             .backend
