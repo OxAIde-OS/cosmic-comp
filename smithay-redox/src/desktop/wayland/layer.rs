@@ -416,7 +416,7 @@ impl LayerMap {
                     let serial = layer.0.surface.send_pending_configure();
                     tracing::warn!(
                         "SP3 arrange: configure for layer {:?}: size {:?} location {:?} -> serial {:?}",
-                        layer.wl_surface().id(),
+                        wayland_server::Resource::id(layer.wl_surface()),
                         size,
                         location,
                         serial
@@ -424,7 +424,7 @@ impl LayerMap {
                 } else {
                     tracing::warn!(
                         "SP3 arrange: NO configure for layer {:?}: size {:?} size_changed {} initial_configure_sent {}",
-                        layer.wl_surface().id(),
+                        wayland_server::Resource::id(layer.wl_surface()),
                         size,
                         size_changed,
                         initial_configure_sent
