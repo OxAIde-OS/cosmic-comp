@@ -1049,15 +1049,55 @@ impl State {
             .map(|s| format!(":{}", s.display))
             .unwrap_or_default();
 
-        let mut cmd = std::process::Command::new("/bin/sh");
+        // First shell that exists (Redox has no guaranteed /bin/sh).
+        let shell_path = ["/bin/sh", "/usr/bin/sh", "/bin/bash", "/usr/bin/bash"]
+            .into_iter()
+            .find(|p| std::path::Path::new(p).exists())
+            .unwrap_or("/bin/sh");
+        let mut cmd = std::process::Command::new(shell_path);
 
         cmd.arg("-c")
             .arg(&command)
             .env("WAYLAND_DISPLAY", &wayland_display)
-            .env("DISPLAY", &display)
             .env("XDG_ACTIVATION_TOKEN", &*token)
             .env("DESKTOP_STARTUP_ID", &*token)
             .env_remove("COSMIC_SESSION_SOCK");
+        // An empty DISPLAY breaks clients that look at it; only set a real one.
+        if display.is_empty() {
+            cmd.env_remove("DISPLAY");
+        } else {
+            cmd.env("DISPLAY", &display);
+        }
+
+        // Child output goes to $XDG_RUNTIME_DIR/spawn-<command>.log
+        let log_name: String = command
+            .split_whitespace()
+            .next()
+            .unwrap_or("cmd")
+            .rsplit('/')
+            .next()
+            .unwrap_or("cmd")
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+            .collect();
+        let log_dir = std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| "/tmp".into());
+        let log_path = format!("{log_dir}/spawn-{log_name}.log");
+        if let Ok(f) = std::fs::OpenOptions::new().create(true).append(true).open(&log_path) {
+            use std::io::Write;
+            let _ = writeln!(
+                &f,
+                "--- spawn {:?} via {} PATH={:?} WAYLAND_DISPLAY={:?} DISPLAY={:?}",
+                command,
+                shell_path,
+                std::env::var("PATH").ok(),
+                wayland_display,
+                display
+            );
+            if let Ok(f2) = f.try_clone() {
+                cmd.stdout(f2);
+            }
+            cmd.stderr(f);
+        }
         unsafe {
             cmd.pre_exec(|| {
                 crate::utils::rlimit::restore_nofile_limit();
@@ -1065,9 +1105,15 @@ impl State {
             })
         };
 
+        tracing::warn!("spawning {:?} via {} (log {})", command, shell_path, log_path);
         std::thread::spawn(move || match cmd.spawn() {
             Ok(mut child) => {
-                let _res = child.wait();
+                let res = child.wait();
+                tracing::warn!("spawned {:?} exited: {:?}", command, res);
+                if let Ok(mut f) = std::fs::OpenOptions::new().append(true).open(&log_path) {
+                    use std::io::Write;
+                    let _ = writeln!(f, "--- exited: {:?}", res);
+                }
             }
             Err(err) => {
                 tracing::warn!(?err, "Failed to spawn \"{}\"", command);
