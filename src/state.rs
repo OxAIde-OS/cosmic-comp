@@ -1257,6 +1257,20 @@ impl Common {
             // the frame callbacks across potentially multiple outputs, and for regular windows and
             // layer-shell surfaces it avoids sending frame callbacks to invisible surfaces.
             let current_primary_output = surface_primary_scanout_output(surface, states);
+            if current_primary_output.is_none() {
+                // Never rendered: no buffer yet (a layer surface such as cosmic-panel only
+                // attaches its first buffer after the frame callback of its configure commit).
+                // Without this such clients wait forever. Slowly, to avoid empty-commit loops.
+                #[derive(Default)]
+                struct NoBufferFrameState(std::cell::RefCell<Option<std::time::Instant>>);
+                let state = states.data_map.get_or_insert(NoBufferFrameState::default);
+                let mut last = state.0.borrow_mut();
+                if last.is_some_and(|t| t.elapsed() < Duration::from_millis(100)) {
+                    return None;
+                }
+                *last = Some(std::time::Instant::now());
+                return Some(output.clone());
+            }
             if current_primary_output.as_ref() != Some(output) {
                 return None;
             }
