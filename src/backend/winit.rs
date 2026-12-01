@@ -138,7 +138,16 @@ pub fn init_backend(
     state: &mut State,
 ) -> Result<()> {
     let (mut backend, mut input): (WinitGraphicsBackend<GlowRenderer>, _) =
-        winit::init().map_err(|e| anyhow!("Failed to initilize winit backend: {e:?}"))?;
+        winit::init_from_attributes(
+            smithay::reexports::winit::window::Window::default_attributes()
+                .with_title("COSMIC")
+                // Borderless and maximized: the comp is the whole desktop
+                // (on Orbital the window gets no title bar and fills the screen).
+                .with_decorations(false)
+                .with_maximized(true)
+                .with_visible(true),
+        )
+        .map_err(|e| anyhow!("Failed to initilize winit backend: {e:?}"))?;
     init_shaders(backend.renderer().borrow_mut()).context("Failed to initialize renderer")?;
 
     init_egl_client_side(dh, state, &mut backend)?;
