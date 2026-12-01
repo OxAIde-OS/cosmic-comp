@@ -109,6 +109,10 @@ impl State {
     pub fn launch_xwayland(&mut self, render_node: Option<DrmNode>) {
         // No Xwayland on Redox; also switchable with COSMIC_DISABLE_XWAYLAND.
         if cfg!(target_os = "redox") || std::env::var_os("COSMIC_DISABLE_XWAYLAND").is_some() {
+            // notify_ready() starts the session command (kiosk child, e.g.
+            // wayland-session): it is normally called once Xwayland started or failed.
+            tracing::info!("Xwayland disabled; starting the session command");
+            self.notify_ready();
             return;
         }
         if self.common.xwayland_state.is_some() {
