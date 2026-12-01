@@ -1062,10 +1062,10 @@ impl State {
             .env("XDG_ACTIVATION_TOKEN", &*token)
             .env("DESKTOP_STARTUP_ID", &*token)
             .env_remove("COSMIC_SESSION_SOCK");
-        // An empty DISPLAY breaks clients that look at it; only set a real one.
-        if display.is_empty() {
-            cmd.env_remove("DISPLAY");
-        } else {
+        // Only override DISPLAY with a real Xwayland display. Otherwise keep the
+        // inherited one: on Redox it is Orbital's "orbital:99.0", which orbclient
+        // based clients (winit-orbital in cosmic-term, servo) need to find Orbital.
+        if !display.is_empty() {
             cmd.env("DISPLAY", &display);
         }
 
@@ -1086,12 +1086,13 @@ impl State {
             use std::io::Write;
             let _ = writeln!(
                 &f,
-                "--- spawn {:?} via {} PATH={:?} WAYLAND_DISPLAY={:?} DISPLAY={:?}",
+                "--- spawn {:?} via {} PATH={:?} WAYLAND_DISPLAY={:?} DISPLAY={:?} ORBITAL_DISPLAY={:?}",
                 command,
                 shell_path,
                 std::env::var("PATH").ok(),
                 wayland_display,
-                display
+                if display.is_empty() { std::env::var("DISPLAY").ok() } else { Some(display.clone()) },
+                std::env::var("ORBITAL_DISPLAY").ok()
             );
             if let Ok(f2) = f.try_clone() {
                 cmd.stdout(f2);
