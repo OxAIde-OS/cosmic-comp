@@ -365,6 +365,23 @@ impl CompositorHandler for State {
 
         if let Some(output) = layer_output {
             let changed = layer_map_for_output(&output).arrange();
+            {
+                use smithay::reexports::wayland_server::Resource as _;
+                static LOGGED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+                if LOGGED.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 60 {
+                    let (req, anchor) = with_states(surface, |states| {
+                        let mut cached = states.cached_state.get::<smithay::wayland::shell::wlr_layer::LayerSurfaceCachedState>();
+                        (cached.current().size, cached.current().anchor)
+                    });
+                    tracing::warn!(
+                        "SP3 arrange: layer #{} requested size {:?} anchor {:?} -> arrange changed {}",
+                        surface.id().protocol_id(),
+                        req,
+                        anchor,
+                        changed
+                    );
+                }
+            }
             if changed {
                 shell.workspaces.recalculate();
             }
