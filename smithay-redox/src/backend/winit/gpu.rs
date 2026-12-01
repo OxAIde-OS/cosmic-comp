@@ -39,6 +39,10 @@ struct Stats {
     copy: std::time::Duration,
     sync: std::time::Duration,
     max_frame: std::time::Duration,
+    /// presents skipped because nothing changed / damage was an empty list
+    skipped: u32,
+    /// presents whose damage was the whole screen reported by the tracker
+    tracker_full: u32,
 }
 
 /// Offscreen render target plus the Orbital window it is presented into.
@@ -72,20 +76,27 @@ impl GpuPresent {
     /// and the time spent reading back, copying and syncing (ms per present).
     fn log_stats(&mut self, frame: std::time::Duration, full: bool) {
         let st = &mut self.stats;
-        let now = std::time::Instant::now();
-        let since = *st.since.get_or_insert(now);
         st.frames += 1;
         st.full += u32::from(full);
         st.max_frame = st.max_frame.max(frame);
+        self.tick_stats();
+    }
+
+    fn tick_stats(&mut self) {
+        let st = &mut self.stats;
+        let now = std::time::Instant::now();
+        let since = *st.since.get_or_insert(now);
         if now.duration_since(since).as_secs_f64() < 5.0 {
             return;
         }
         let secs = now.duration_since(since).as_secs_f64();
         let n = st.frames.max(1) as f64;
         tracing::warn!(
-            "SP3 gpu present: {:.1} fps, {} full; {:.2} Mpx/s read; per present: read {:.1} ms, copy {:.1} ms, sync {:.1} ms; worst {:.1} ms",
+            "SP3 gpu present: {:.1} fps, {} full ({} tracker-full), {} skipped (no damage); {:.2} Mpx/s read; per present: read {:.1} ms, copy {:.1} ms, sync {:.1} ms; worst {:.1} ms",
             st.frames as f64 / secs,
             st.full,
+            st.tracker_full,
+            st.skipped,
             st.pixels as f64 / secs / 1e6,
             st.read.as_secs_f64() * 1e3 / n,
             st.copy.as_secs_f64() * 1e3 / n,
@@ -112,6 +123,18 @@ impl GpuPresent {
         R: Bind<GlesTexture> + ExportMem,
         SwapBuffersError: From<R::Error>,
     {
+        // Nothing changed since the last frame (the frame timer renders at the refresh
+        // rate regardless): no readback, no copy, no Orbital redraw.
+        if self.frames > 0 && damage.map_or(true, |d| d.is_empty()) {
+            self.stats.skipped += 1;
+            self.tick_stats();
+            return Ok(());
+        }
+        if let Some(d) = damage {
+            if d.len() == 1 && d[0].size.w >= self.size.w && d[0].size.h >= self.size.h {
+                self.stats.tracker_full += 1;
+            }
+        }
         // Debug: render on the GPU but never read back (screen stays as is).
         if std::env::var_os("COSMIC_GPU_NOREAD").is_some_and(|v| v != "0") {
             self.frames += 1;
