@@ -1359,6 +1359,47 @@ impl ExportMem for GlesRenderer {
         let (_, has_alpha) = target.0.format().ok_or(GlesError::UnknownPixelFormat)?;
         let (_, format, layout) = fourcc_to_gl_formats(fourcc).ok_or(GlesError::UnknownPixelFormat)?;
 
+        if std::env::var_os("COSMIC_GPU_DIRECT").is_some_and(|v| v != "0") {
+            // Read straight into client memory: no pixel buffer object.
+            let bpp = gl_bpp(format, layout).ok_or(GlesError::UnsupportedPixelLayout)? / 8;
+            let len = (region.size.w * region.size.h) as usize * bpp as usize;
+            let mut data = vec![0u8; len];
+            let err = unsafe {
+                self.gl.GetError();
+                self.gl.BindBuffer(ffi::PIXEL_PACK_BUFFER, 0);
+                self.gl.ReadBuffer(if matches!(target.0, GlesTargetInternal::Surface { .. }) {
+                    ffi::BACK
+                } else {
+                    ffi::COLOR_ATTACHMENT0
+                });
+                self.gl.ReadPixels(
+                    region.loc.x,
+                    region.loc.y,
+                    region.size.w,
+                    region.size.h,
+                    format,
+                    layout,
+                    data.as_mut_ptr().cast(),
+                );
+                self.gl.ReadBuffer(ffi::NONE);
+                self.gl.GetError()
+            };
+            return match err {
+                ffi::NO_ERROR => Ok(GlesMapping {
+                    pbo: 0,
+                    format,
+                    layout,
+                    has_alpha,
+                    size: region.size,
+                    mapping: AtomicPtr::new(ptr::null_mut()),
+                    client: Some(data),
+                    destruction_callback_sender: self.gles_cleanup().sender.clone(),
+                }),
+                ffi::INVALID_ENUM | ffi::INVALID_OPERATION => Err(GlesError::UnsupportedPixelFormat(fourcc)),
+                _ => Err(GlesError::UnknownPixelFormat),
+            };
+        }
+
         let mut pbo = 0;
         let err = unsafe {
             self.gl.GetError(); // clear errors
@@ -1396,6 +1437,7 @@ impl ExportMem for GlesRenderer {
                 has_alpha,
                 size: region.size,
                 mapping: AtomicPtr::new(ptr::null_mut()),
+                client: None,
                 destruction_callback_sender: self.gles_cleanup().sender.clone(),
             }),
             ffi::INVALID_ENUM | ffi::INVALID_OPERATION => Err(GlesError::UnsupportedPixelFormat(fourcc)),
@@ -1456,6 +1498,7 @@ impl ExportMem for GlesRenderer {
                 has_alpha: texture.0.has_alpha,
                 size: region.size,
                 mapping: AtomicPtr::new(ptr::null_mut()),
+                client: None,
                 destruction_callback_sender: self.gles_cleanup().sender.clone(),
             }),
             ffi::INVALID_ENUM | ffi::INVALID_OPERATION => Err(GlesError::UnsupportedPixelFormat(fourcc)),
@@ -1469,6 +1512,9 @@ impl ExportMem for GlesRenderer {
         &mut self,
         texture_mapping: &'a Self::TextureMapping,
     ) -> Result<&'a [u8], Self::Error> {
+        if let Some(data) = texture_mapping.client.as_ref() {
+            return Ok(data.as_slice());
+        }
         unsafe {
             self.egl.make_current()?;
         }

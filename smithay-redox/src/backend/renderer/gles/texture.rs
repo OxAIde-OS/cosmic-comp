@@ -190,6 +190,8 @@ pub struct GlesMapping {
     pub(super) has_alpha: bool,
     pub(super) size: Size<i32, BufferCoord>,
     pub(super) mapping: AtomicPtr<std::ffi::c_void>,
+    /// Pixels read straight into client memory (COSMIC_GPU_DIRECT), no PBO.
+    pub(super) client: Option<Vec<u8>>,
     pub(super) destruction_callback_sender: Sender<CleanupResource>,
 }
 
@@ -223,6 +225,9 @@ impl TextureMapping for GlesMapping {
 
 impl Drop for GlesMapping {
     fn drop(&mut self) {
+        if self.client.is_some() {
+            return;
+        }
         let _ = self.destruction_callback_sender.send(CleanupResource::Mapping(
             self.pbo,
             self.mapping.load(Ordering::SeqCst),
