@@ -1298,7 +1298,7 @@ checksum = "75b325c5dbd37f80359721ad39aca5a29fb04c89279657cffdda8736d0c0b9d2"
 [[package]]
 name = "dpi"
 version = "0.1.1"
-source = "git+https://github.com/jackpot51/winit.git?branch=redox-0.30#a3d6894a25b1a29f481c6a0f765df35ae36eaf46"
+source = "git+https://github.com/OxAIde-OS/winit.git?branch=surface-pro3#dc9b8684ad23649735fda138b622be33acb6b845"
 
 [[package]]
 name = "drm"
@@ -6871,7 +6871,7 @@ checksum = "d6bbff5f0aada427a1e5a6da5f1f98158182f26556f345ac9e04d36d0ebed650"
 [[package]]
 name = "winit"
 version = "0.30.12"
-source = "git+https://github.com/jackpot51/winit.git?branch=redox-0.30#a3d6894a25b1a29f481c6a0f765df35ae36eaf46"
+source = "git+https://github.com/OxAIde-OS/winit.git?branch=surface-pro3#dc9b8684ad23649735fda138b622be33acb6b845"
 dependencies = [
  "ahash",
  "android-activity",

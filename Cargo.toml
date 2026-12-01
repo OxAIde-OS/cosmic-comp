@@ -149,7 +149,7 @@ cosmic-client-toolkit = { git = "https://github.com/pop-os//cosmic-protocols", b
 
 [patch.crates-io]
 smithay = { git = "https://github.com/jackpot51/smithay.git", branch = "redox" }
-winit = { git = "https://github.com/jackpot51/winit.git", branch = "redox-0.30" }
+winit = { git = "https://github.com/OxAIde-OS/winit.git", branch = "surface-pro3" }
 # wayland-rs patches using git
 wayland-backend = { git = "https://github.com/jackpot51/wayland-rs.git", branch = "redox" }
 wayland-client = { git = "https://github.com/jackpot51/wayland-rs.git", branch = "redox" }
