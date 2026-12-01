@@ -2859,6 +2859,7 @@ impl Shell {
             .position(|pending| &pending.surface == layer_surface)
             .unwrap();
         let pending = self.pending_layers.remove(pos);
+        tracing::warn!("SP3: mapping layer surface on output {}", pending.output.name());
 
         let wants_focus = {
             with_states(pending.surface.wl_surface(), |states| {

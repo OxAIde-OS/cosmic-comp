@@ -246,6 +246,11 @@ impl Config {
         let settings_context = shortcuts::context().expect("Failed to load shortcuts config");
         let system_actions = shortcuts::system_actions(&settings_context);
         let shortcuts = shortcuts::shortcuts(&settings_context);
+        warn!(
+            "SP3: {} shortcuts, {} system actions loaded",
+            shortcuts.iter().count(),
+            system_actions.len()
+        );
 
         // Listen for updates to the keybindings config.
         match cosmic_config::calloop::ConfigWatchSource::new(&settings_context) {

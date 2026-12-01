@@ -26,6 +26,7 @@ impl WlrLayerShellHandler for State {
         _layer: Layer,
         namespace: String,
     ) {
+        tracing::warn!("SP3: new layer surface '{namespace}' layer {_layer:?}");
         let mut shell = self.common.shell.write();
         let seat = shell.seats.last_active().clone();
         let output = wl_output
