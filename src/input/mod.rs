@@ -262,6 +262,7 @@ impl State {
                                 });
                                 let sym = handle.modified_sym();
 
+                                let raw_syms: Vec<_> = handle.raw_syms().iter().copied().collect();
                                 let result = Self::filter_keyboard_input(
                                     data, &event, &seat, modifiers, handle, serial,
                                 );
@@ -269,7 +270,7 @@ impl State {
                                     warn!(
                                         "KEYLOG filter: sym {:?} raw {:?} mods {:?} -> {}",
                                         sym,
-                                        handle.raw_syms(),
+                                        raw_syms,
                                         modifiers,
                                         match &result {
                                             FilterResult::Forward => "forward (no shortcut)",
