@@ -1269,6 +1269,13 @@ impl Common {
                     return None;
                 }
                 *last = Some(std::time::Instant::now());
+                {
+                    use smithay::reexports::wayland_server::Resource as _;
+                    static LOGGED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+                    if LOGGED.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 40 {
+                        tracing::warn!("SP3: frame callback to never-rendered surface #{}", surface.id().protocol_id());
+                    }
+                }
                 return Some(output.clone());
             }
             if current_primary_output.as_ref() != Some(output) {

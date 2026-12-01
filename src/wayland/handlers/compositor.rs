@@ -438,12 +438,24 @@ impl State {
 delegate_compositor!(State);
 
 
-/// SP3 diagnostics: which surfaces commit how often (one line every 5 s).
+type CommitStats = std::sync::Mutex<Option<(std::time::Instant, std::collections::BTreeMap<String, u32>)>>;
+static COMMIT_STATS: CommitStats = std::sync::Mutex::new(None);
+
+/// SP3 diagnostics: which surfaces commit how often (one line every 5 s, also flushed by the
+/// render timer so a quiet period still prints).
+pub fn flush_commit_stats() {
+    let mut guard = COMMIT_STATS.lock().unwrap();
+    if let Some((since, map)) = guard.as_ref() {
+        if since.elapsed().as_secs_f64() >= 5.0 {
+            let line: Vec<String> = map.iter().map(|(k, v)| format!("{k}: {v}")).collect();
+            tracing::warn!("SP3 commits/5s: {}", line.join("; "));
+            *guard = None;
+        }
+    }
+}
+
 fn commit_stats(surface: &WlSurface) {
-    use std::time::Instant;
     use smithay::reexports::wayland_server::Resource as _;
-    use std::sync::Mutex as _M;
-    static STATS: _M<Option<(Instant, std::collections::BTreeMap<String, u32>)>> = _M::new(None);
     let size = with_renderer_surface_state(surface, |state| state.buffer_size()).flatten();
     let key = format!(
         "{} #{} {}",
@@ -451,12 +463,10 @@ fn commit_stats(surface: &WlSurface) {
         surface.id().protocol_id(),
         size.map(|s| format!("{}x{}", s.w, s.h)).unwrap_or_else(|| "nobuf".into())
     );
-    let mut guard = STATS.lock().unwrap();
-    let (since, map) = guard.get_or_insert_with(|| (Instant::now(), Default::default()));
-    *map.entry(key).or_default() += 1;
-    if since.elapsed().as_secs_f64() >= 5.0 {
-        let line: Vec<String> = map.iter().map(|(k, v)| format!("{k}: {v}")).collect();
-        tracing::warn!("SP3 commits/5s: {}", line.join("; "));
-        *guard = None;
+    {
+        let mut guard = COMMIT_STATS.lock().unwrap();
+        let (_, map) = guard.get_or_insert_with(|| (std::time::Instant::now(), Default::default()));
+        *map.entry(key).or_default() += 1;
     }
+    flush_commit_stats();
 }
