@@ -8,6 +8,7 @@ rust-version = "1.90"
 
 [workspace]
 members = ["cosmic-comp-config"]
+exclude = ["winit-redox"]
 
 [dependencies]
 anyhow = { version = "1.0.100", features = ["backtrace"] }
@@ -149,7 +150,7 @@ cosmic-client-toolkit = { git = "https://github.com/pop-os//cosmic-protocols", b
 
 [patch.crates-io]
 smithay = { git = "https://github.com/jackpot51/smithay.git", branch = "redox" }
-winit = { git = "https://github.com/OxAIde-OS/winit.git", branch = "surface-pro3" }
+winit = { path = "winit-redox" }
 # wayland-rs patches using git
 wayland-backend = { git = "https://github.com/jackpot51/wayland-rs.git", branch = "redox" }
 wayland-client = { git = "https://github.com/jackpot51/wayland-rs.git", branch = "redox" }
