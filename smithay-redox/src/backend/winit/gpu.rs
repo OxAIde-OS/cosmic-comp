@@ -103,12 +103,15 @@ impl GpuPresent {
             if r.size.w <= 0 || r.size.h <= 0 {
                 continue;
             }
-            let region = Rectangle::<i32, Buffer>::new((r.loc.x, r.loc.y).into(), (r.size.w, r.size.h).into());
+            // Damage is top-left based; GL reads are bottom-left based, so the
+            // region is mirrored and the rows are written back reversed.
+            let gl_y = th - r.loc.y - r.size.h;
+            let region = Rectangle::<i32, Buffer>::new((r.loc.x, gl_y).into(), (r.size.w, r.size.h).into());
             let mapping = renderer.copy_framebuffer(&target, region, Fourcc::Argb8888)?;
             let bytes = renderer.map_texture(&mapping)?;
             let row_bytes = r.size.w as usize * 4;
             for row in 0..r.size.h as usize {
-                let y = r.loc.y as usize + row;
+                let y = r.loc.y as usize + (r.size.h as usize - 1 - row);
                 if y >= oh as usize || r.loc.x as usize >= ow as usize {
                     break;
                 }

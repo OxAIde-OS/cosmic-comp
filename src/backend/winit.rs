@@ -330,6 +330,17 @@ impl State {
                 WinitEvent::Input(smithay::backend::input::InputEvent::Keyboard { .. }) => {
                     warn!("KEYLOG winit: keyboard event from the window")
                 }
+                WinitEvent::Input(smithay::backend::input::InputEvent::PointerMotionAbsolute { event }) => {
+                    use smithay::backend::input::AbsolutePositionEvent;
+                    static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+                    let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    if n % 50 == 0 {
+                        warn!("KEYLOG winit: pointer motion #{n} at {:.0},{:.0}", event.x(), event.y())
+                    }
+                }
+                WinitEvent::Input(smithay::backend::input::InputEvent::PointerButton { .. }) => {
+                    warn!("KEYLOG winit: pointer button")
+                }
                 _ => {}
             }
         }
