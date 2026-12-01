@@ -324,6 +324,15 @@ fn init_egl_client_side(
 
 impl State {
     pub fn process_winit_event(&mut self, event: WinitEvent, render_ping: &ping::Ping) {
+        if std::env::var_os("COSMIC_KEYLOG").is_some_and(|v| v != "0") {
+            match &event {
+                WinitEvent::Focus(f) => warn!("KEYLOG winit: focus {f}"),
+                WinitEvent::Input(smithay::backend::input::InputEvent::Keyboard { .. }) => {
+                    warn!("KEYLOG winit: keyboard event from the window")
+                }
+                _ => {}
+            }
+        }
         // here we can handle special cases for winit inputs
         match event {
             WinitEvent::Focus(true) => {

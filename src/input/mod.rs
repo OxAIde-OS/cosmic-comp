@@ -207,12 +207,25 @@ impl State {
                     .seats
                     .for_device(&event.device())
                     .cloned();
+                if maybe_seat.is_none() && keylog_enabled() {
+                    warn!("KEYLOG key dropped: no seat for the keyboard device");
+                }
                 if let Some(seat) = maybe_seat {
                     self.common.idle_notifier_state.notify_activity(&seat);
 
                     let keycode = event.key_code();
                     let state = event.state();
                     trace!(?keycode, ?state, "key");
+                    if keylog_enabled() {
+                        warn!(
+                            "KEYLOG key: keycode {:?} (xkb {}) state {:?} mods before {:?} focus {:?}",
+                            keycode,
+                            keycode.raw(),
+                            state,
+                            keyboard_mods_dbg(&seat),
+                            seat.get_keyboard().unwrap().current_focus().is_some(),
+                        );
+                    }
 
                     let serial = SERIAL_COUNTER.next_serial();
                     let time = Event::time_msec(&event);
@@ -252,6 +265,18 @@ impl State {
                                 let result = Self::filter_keyboard_input(
                                     data, &event, &seat, modifiers, handle, serial,
                                 );
+                                if keylog_enabled() {
+                                    warn!(
+                                        "KEYLOG filter: sym {:?} raw {:?} mods {:?} -> {}",
+                                        sym,
+                                        handle.raw_syms(),
+                                        modifiers,
+                                        match &result {
+                                            FilterResult::Forward => "forward (no shortcut)",
+                                            FilterResult::Intercept(_) => "SHORTCUT matched",
+                                        }
+                                    );
+                                }
 
                                 if (matches!(result, FilterResult::Forward)
                                     && !seat.get_keyboard().unwrap().is_grabbed()
@@ -2388,4 +2413,14 @@ fn mapped_output_for_device<'a, D: Device + 'static>(
     #[cfg(not(feature = "libinput"))]
     let map_to_output = None;
     map_to_output.or_else(|| shell.builtin_output())
+}
+
+
+fn keylog_enabled() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("COSMIC_KEYLOG").is_some_and(|v| v != "0"))
+}
+
+fn keyboard_mods_dbg(seat: &Seat<State>) -> String {
+    format!("{:?}", seat.get_keyboard().unwrap().modifier_state())
 }
