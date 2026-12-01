@@ -67,7 +67,7 @@ pub use self::input::*;
 pub fn init<R>() -> Result<(WinitGraphicsBackend<R>, WinitEventLoop), Error>
 where
     R: From<GlesRenderer> + Bind<EGLSurface> + Bind<GlesTexture> + Offscreen<GlesTexture> + ExportMem,
-    crate::backend::SwapBuffersError: From<<R as crate::backend::renderer::Renderer>::Error>,
+    crate::backend::SwapBuffersError: From<R::Error>,
 {
     init_from_attributes(
         WinitWindow::default_attributes()
@@ -85,7 +85,7 @@ pub fn init_from_attributes<R>(
 ) -> Result<(WinitGraphicsBackend<R>, WinitEventLoop), Error>
 where
     R: From<GlesRenderer> + Bind<EGLSurface> + Bind<GlesTexture> + Offscreen<GlesTexture> + ExportMem,
-    crate::backend::SwapBuffersError: From<<R as crate::backend::renderer::Renderer>::Error>,
+    crate::backend::SwapBuffersError: From<R::Error>,
 {
     init_from_attributes_with_gl_attr(
         attributes,
@@ -108,7 +108,7 @@ pub fn init_from_attributes_with_gl_attr<R>(
 ) -> Result<(WinitGraphicsBackend<R>, WinitEventLoop), Error>
 where
     R: From<GlesRenderer> + Bind<EGLSurface> + Bind<GlesTexture> + Offscreen<GlesTexture> + ExportMem,
-    crate::backend::SwapBuffersError: From<<R as crate::backend::renderer::Renderer>::Error>,
+    crate::backend::SwapBuffersError: From<R::Error>,
 {
     let span = info_span!("backend_winit", window = tracing::field::Empty);
     let _guard = span.enter();
