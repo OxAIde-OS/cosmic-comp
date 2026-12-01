@@ -29,9 +29,22 @@ pub fn requested() -> bool {
     std::env::var_os("COSMIC_GPU").is_some_and(|v| v != "0")
 }
 
+#[derive(Debug, Default)]
+struct Stats {
+    since: Option<std::time::Instant>,
+    frames: u32,
+    full: u32,
+    pixels: u64,
+    read: std::time::Duration,
+    copy: std::time::Duration,
+    sync: std::time::Duration,
+    max_frame: std::time::Duration,
+}
+
 /// Offscreen render target plus the Orbital window it is presented into.
 #[derive(Debug)]
 pub struct GpuPresent {
+    stats: Stats,
     pub texture: GlesTexture,
     pub size: Size<i32, Physical>,
     /// frames submitted since the texture was (re)created; age 0 = redraw all
@@ -46,13 +59,41 @@ unsafe impl Send for GpuPresent {}
 
 impl GpuPresent {
     pub fn new(texture: GlesTexture, size: Size<i32, Physical>, window_fd: i32) -> Self {
-        GpuPresent { texture, size, frames: 0, fd: window_fd, orb: std::ptr::null_mut(), orb_size: (0, 0) }
+        GpuPresent { stats: Stats::default(), texture, size, frames: 0, fd: window_fd, orb: std::ptr::null_mut(), orb_size: (0, 0) }
     }
 
     pub fn reset(&mut self, texture: GlesTexture, size: Size<i32, Physical>) {
         self.texture = texture;
         self.size = size;
         self.frames = 0;
+    }
+
+    /// One line every 5 s: presents per second, share of full-screen readbacks, megapixels read,
+    /// and the time spent reading back, copying and syncing (ms per present).
+    fn log_stats(&mut self, frame: std::time::Duration, full: bool) {
+        let st = &mut self.stats;
+        let now = std::time::Instant::now();
+        let since = *st.since.get_or_insert(now);
+        st.frames += 1;
+        st.full += u32::from(full);
+        st.max_frame = st.max_frame.max(frame);
+        if now.duration_since(since).as_secs_f64() < 5.0 {
+            return;
+        }
+        let secs = now.duration_since(since).as_secs_f64();
+        let n = st.frames.max(1) as f64;
+        tracing::warn!(
+            "SP3 gpu present: {:.1} fps, {} full; {:.2} Mpx/s read; per present: read {:.1} ms, copy {:.1} ms, sync {:.1} ms; worst {:.1} ms",
+            st.frames as f64 / secs,
+            st.full,
+            st.pixels as f64 / secs / 1e6,
+            st.read.as_secs_f64() * 1e3 / n,
+            st.copy.as_secs_f64() * 1e3 / n,
+            st.sync.as_secs_f64() * 1e3 / n,
+            st.max_frame.as_secs_f64() * 1e3
+        );
+        *st = Stats::default();
+        st.since = Some(now);
     }
 
     pub fn age(&self) -> usize {
@@ -102,6 +143,8 @@ impl GpuPresent {
             _ => &full,
         };
 
+        let t_frame = std::time::Instant::now();
+        let is_full = rects.len() == 1 && rects[0] == bounds;
         let target = renderer.bind(&mut self.texture)?;
         for rect in rects {
             let Some(r) = rect.intersection(bounds) else { continue };
@@ -112,8 +155,12 @@ impl GpuPresent {
             // region is mirrored and the rows are written back reversed.
             let gl_y = th - r.loc.y - r.size.h;
             let region = Rectangle::<i32, Buffer>::new((r.loc.x, gl_y).into(), (r.size.w, r.size.h).into());
+            let t0 = std::time::Instant::now();
             let mapping = renderer.copy_framebuffer(&target, region, Fourcc::Argb8888)?;
             let bytes = renderer.map_texture(&mapping)?;
+            self.stats.read += t0.elapsed();
+            self.stats.pixels += (r.size.w as u64) * (r.size.h as u64);
+            let t1 = std::time::Instant::now();
             let row_bytes = r.size.w as usize * 4;
             for row in 0..r.size.h as usize {
                 let y = r.loc.y as usize + (r.size.h as usize - 1 - row);
@@ -127,10 +174,14 @@ impl GpuPresent {
                     std::ptr::copy_nonoverlapping(src.as_ptr(), line, copy);
                 }
             }
+            self.stats.copy += t1.elapsed();
         }
         drop(target);
+        let t2 = std::time::Instant::now();
         unsafe { orb_window_sync(self.orb) };
+        self.stats.sync += t2.elapsed();
         self.frames += 1;
+        self.log_stats(t_frame.elapsed(), is_full);
         Ok(())
     }
 }
