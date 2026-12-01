@@ -26,7 +26,10 @@ impl WlrLayerShellHandler for State {
         _layer: Layer,
         namespace: String,
     ) {
-        tracing::warn!("SP3: new layer surface '{namespace}' layer {_layer:?}");
+        {
+            use smithay::reexports::wayland_server::Resource as _;
+            tracing::warn!("SP3: new layer surface '{namespace}' layer {_layer:?} (wl_surface #{})", surface.wl_surface().id().protocol_id());
+        }
         let mut shell = self.common.shell.write();
         let seat = shell.seats.last_active().clone();
         let output = wl_output

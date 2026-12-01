@@ -208,6 +208,10 @@ pub fn init_backend(
                 .dispatch_new_events(|event| state.process_winit_event(event, &render_ping_handle))
             {
                 PumpStatus::Continue => {
+                    // On Redox the non-blocking pump returns at once, so re-pinging
+                    // ourselves here spun the loop at ~1 kHz (a whole core): the frame
+                    // timer below sets the pace instead.
+                    #[cfg(not(target_os = "redox"))]
                     event_ping_handle.ping();
                     render_ping_handle.ping();
                 }

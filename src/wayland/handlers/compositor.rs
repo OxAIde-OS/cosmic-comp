@@ -262,6 +262,7 @@ impl CompositorHandler for State {
     fn commit(&mut self, surface: &WlSurface) {
         // first load the buffer for various smithay helper functions (which also initializes the RendererSurfaceState)
         on_commit_buffer_handler::<Self>(surface);
+        commit_stats(surface);
 
         // and refresh smithays internal state
         self.common.on_commit(surface);
@@ -435,3 +436,27 @@ impl State {
 }
 
 delegate_compositor!(State);
+
+
+/// SP3 diagnostics: which surfaces commit how often (one line every 5 s).
+fn commit_stats(surface: &WlSurface) {
+    use std::time::Instant;
+    use smithay::reexports::wayland_server::Resource as _;
+    use std::sync::Mutex as _M;
+    static STATS: _M<Option<(Instant, std::collections::BTreeMap<String, u32>)>> = _M::new(None);
+    let size = with_renderer_surface_state(surface, |state| state.buffer_size()).flatten();
+    let key = format!(
+        "{} #{} {}",
+        smithay::wayland::compositor::get_role(surface).unwrap_or("?"),
+        surface.id().protocol_id(),
+        size.map(|s| format!("{}x{}", s.w, s.h)).unwrap_or_else(|| "nobuf".into())
+    );
+    let mut guard = STATS.lock().unwrap();
+    let (since, map) = guard.get_or_insert_with(|| (Instant::now(), Default::default()));
+    *map.entry(key).or_default() += 1;
+    if since.elapsed().as_secs_f64() >= 5.0 {
+        let line: Vec<String> = map.iter().map(|(k, v)| format!("{k}: {v}")).collect();
+        tracing::warn!("SP3 commits/5s: {}", line.join("; "));
+        *guard = None;
+    }
+}
