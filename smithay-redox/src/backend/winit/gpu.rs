@@ -71,6 +71,11 @@ impl GpuPresent {
         R: Bind<GlesTexture> + ExportMem,
         SwapBuffersError: From<R::Error>,
     {
+        // Debug: render on the GPU but never read back (screen stays as is).
+        if std::env::var_os("COSMIC_GPU_NOREAD").is_some_and(|v| v != "0") {
+            self.frames += 1;
+            return Ok(());
+        }
         // (Re)open the window wrapper whenever its size changed. The old
         // wrapper is leaked on purpose: it shares the fd with winit's window.
         if self.orb.is_null() {
