@@ -107,6 +107,10 @@ fn xrdb_thread(rx: Receiver<(String, u32)>, display: u32) {
 
 impl State {
     pub fn launch_xwayland(&mut self, render_node: Option<DrmNode>) {
+        // No Xwayland on Redox; also switchable with COSMIC_DISABLE_XWAYLAND.
+        if cfg!(target_os = "redox") || std::env::var_os("COSMIC_DISABLE_XWAYLAND").is_some() {
+            return;
+        }
         if self.common.xwayland_state.is_some() {
             return;
         }
