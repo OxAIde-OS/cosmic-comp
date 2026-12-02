@@ -731,6 +731,20 @@ impl State {
 
                 let serial = SERIAL_COUNTER.next_serial();
                 let button = event.button_code();
+                if keylog_enabled() {
+                    use smithay::reexports::wayland_server::Resource as _;
+                    let ptr = seat.get_pointer().unwrap();
+                    let loc = ptr.current_location();
+                    let focus = ptr.current_focus().and_then(|f| f.wl_surface().map(|s| s.id().protocol_id()));
+                    warn!(
+                        "KEYLOG pointer button {:#x} {:?} at {:.0},{:.0}, pointer focus surface {:?}",
+                        button,
+                        event.state(),
+                        loc.x,
+                        loc.y,
+                        focus
+                    );
+                }
 
                 let mut pass_event = !seat.supressed_buttons().remove(button);
                 if event.state() == ButtonState::Pressed {
