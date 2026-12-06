@@ -185,6 +185,13 @@ pub fn init_backend(
                 // (on Orbital the window gets no title bar and fills the screen).
                 .with_decorations(false)
                 .with_maximized(true)
+                // The launched apps are Orbital windows too (winit-orbital clients): keep the comp window at the
+                // back so clicking the panel does not raise it over them (#21). COSMIC_NO_BACK=1 disables.
+                .with_window_level(if std::env::var_os("COSMIC_NO_BACK").is_some() {
+                    smithay::reexports::winit::window::WindowLevel::Normal
+                } else {
+                    smithay::reexports::winit::window::WindowLevel::AlwaysOnBottom
+                })
                 .with_visible(true),
         )
         .map_err(|e| anyhow!("Failed to initilize winit backend: {e:?}"))?;
