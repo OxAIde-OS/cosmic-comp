@@ -88,12 +88,15 @@ impl WinitState {
                 }
             }
         }
+        let t0 = std::time::Instant::now();
         let age = self.backend.buffer_age().unwrap_or(0);
         let (renderer, mut fb) = self
             .backend
             .bind()
             .with_context(|| "Failed to bind buffer")?;
-        match render::render_output(
+        let t_bind = t0.elapsed();
+        let t1 = std::time::Instant::now();
+        let res = render::render_output(
             None,
             renderer,
             &mut fb,
@@ -105,16 +108,22 @@ impl WinitState {
             CursorMode::NotDefault,
             &mut self.screen_filter_state,
             &state.event_loop_handle,
-        ) {
+        );
+        let t_render = t1.elapsed();
+        match res {
             Ok(RenderOutputResult { damage, states, .. }) => {
+                let t2 = std::time::Instant::now();
+                let has_damage = damage.is_some();
                 std::mem::drop(fb);
                 self.backend
                     .submit(damage.map(|x| x.as_slice()))
                     .with_context(|| "Failed to submit buffer for display")?;
+                let t_submit = t2.elapsed();
+                sp3_render_stats(t_bind, t_render, t_submit, has_damage);
                 state.send_frames(&self.output, None);
                 state.update_primary_output(&self.output, &states);
                 state.send_dmabuf_feedback(&self.output, &states, |_| None);
-                if damage.is_some() {
+                if has_damage {
                     let mut output_presentation_feedback = state
                         .shell
                         .read()
@@ -436,5 +445,29 @@ impl State {
             }
             _ => {}
         };
+    }
+}
+
+/// SP3 diagnostics (#20): where does the render loop spend its time? One line every 5 s.
+fn sp3_render_stats(bind: Duration, render: Duration, submit: Duration, damage: bool) {
+    use std::sync::Mutex;
+    use std::time::Instant;
+    struct S { since: Instant, n: u32, dmg: u32, bind: Duration, render: Duration, submit: Duration, max_render: Duration, max_submit: Duration }
+    static STATS: Mutex<Option<S>> = Mutex::new(None);
+    let mut g = STATS.lock().unwrap();
+    let s = g.get_or_insert(S { since: Instant::now(), n: 0, dmg: 0, bind: Duration::ZERO, render: Duration::ZERO, submit: Duration::ZERO, max_render: Duration::ZERO, max_submit: Duration::ZERO });
+    s.n += 1;
+    s.dmg += damage as u32;
+    s.bind += bind;
+    s.render += render;
+    s.submit += submit;
+    s.max_render = s.max_render.max(render);
+    s.max_submit = s.max_submit.max(submit);
+    if s.since.elapsed() >= Duration::from_secs(5) {
+        tracing::warn!(
+            "SP3 render/5s: frames {} with-damage {} | bind {:?} render {:?} (max {:?}) submit {:?} (max {:?}) total",
+            s.n, s.dmg, s.bind, s.render, s.max_render, s.submit, s.max_submit
+        );
+        *g = None;
     }
 }
