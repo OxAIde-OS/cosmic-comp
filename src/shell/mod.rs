@@ -2889,6 +2889,7 @@ impl Shell {
     where
         CosmicSurface: PartialEq<S>,
     {
+        tracing::warn!("SP3 shell: unmap_surface");
         for set in self.workspaces.sets.values_mut() {
             let sticky_res = set.sticky_layer.mapped().find_map(|m| {
                 m.windows()
@@ -4130,6 +4131,7 @@ impl Shell {
     where
         CosmicSurface: PartialEq<S>,
     {
+        tracing::warn!("SP3 shell: minimize_request");
         if let Some((set, mapped)) = self.workspaces.sets.values_mut().find_map(|set| {
             let mapped = set
                 .sticky_layer
@@ -4176,6 +4178,7 @@ impl Shell {
     ) where
         CosmicSurface: PartialEq<S>,
     {
+        tracing::warn!("SP3 shell: unminimize_request");
         if let Some((set, window)) = self.workspaces.sets.values_mut().find_map(|set| {
             set.minimized_windows
                 .iter()

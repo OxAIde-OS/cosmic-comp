@@ -69,6 +69,23 @@ impl WinitState {
                     })
                     .collect();
                 tracing::warn!("SP3 layers on {}: {}", self.output.name(), layers.join("; "));
+                {
+                    let shell = state.shell.read();
+                    let mut counts = Vec::new();
+                    for set in shell.workspaces.sets.values() {
+                        counts.push(format!(
+                            "sticky {} ws[{}]",
+                            set.sticky_layer.mapped().count(),
+                            set.workspaces
+                                .iter()
+                                .map(|w| format!("{}+{}min", w.mapped().count(), w.minimized_windows.len()))
+                                .collect::<Vec<_>>()
+                                .join(",")
+                        ));
+                    }
+                    tracing::warn!("SP3 windows: {} ; set-minimized {}", counts.join(" | "),
+                        shell.workspaces.sets.values().map(|s| s.minimized_windows.len()).sum::<usize>());
+                }
             }
         }
         let age = self.backend.buffer_age().unwrap_or(0);
