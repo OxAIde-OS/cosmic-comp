@@ -1309,12 +1309,11 @@ impl Common {
                 None
             }
         };
-        const THROTTLE: Option<Duration> = Some(Duration::from_millis(995));
         const SCREENCOPY_THROTTLE: Option<Duration> = Some(Duration::from_nanos(16_666_666));
 
         fn throttle(session_holder: &impl SessionHolder) -> Option<Duration> {
             if session_holder.sessions().is_empty() && session_holder.cursor_sessions().is_empty() {
-                THROTTLE
+                sp3_throttle()
             } else {
                 SCREENCOPY_THROTTLE
             }
@@ -1425,13 +1424,29 @@ impl Common {
 
         shell.override_redirect_windows.iter().for_each(|or| {
             if let Some(wl_surface) = or.wl_surface() {
-                send_frames_surface_tree(&wl_surface, output, time, THROTTLE, should_send);
+                send_frames_surface_tree(&wl_surface, output, time, sp3_throttle(), should_send);
             }
         });
 
         let map = smithay::desktop::layer_map_for_output(output);
         for layer_surface in map.layers() {
-            layer_surface.send_frame(output, time, THROTTLE, should_send);
+            layer_surface.send_frame(output, time, sp3_throttle(), should_send);
         }
     }
+}
+
+
+/// SP3 (#21): surfaces that are not on a primary scan-out output (the render states of a no-damage frame on
+/// the winit/GPU path do not mark them visible) only got frame callbacks every 995 ms, so Wayland apps such as
+/// cosmic-term repainted only after pointer input. Default 16 ms on Redox; COSMIC_FRAME_THROTTLE_MS overrides
+/// (995 = upstream behaviour).
+fn sp3_throttle() -> Option<Duration> {
+    static MS: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+    let ms = *MS.get_or_init(|| {
+        std::env::var("COSMIC_FRAME_THROTTLE_MS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(if cfg!(target_os = "redox") { 16 } else { 995 })
+    });
+    Some(Duration::from_millis(ms))
 }
