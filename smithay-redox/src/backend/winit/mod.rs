@@ -206,6 +206,15 @@ where
     #[allow(unused_mut)]
     let mut renderer_opt: Option<GlesRenderer> = None;
     #[cfg(target_os = "redox")]
+    warn!(
+        "SP3 GPU path: requested={} COSMIC_GPU={:?} LIBGL_ALWAYS_SOFTWARE={:?} MESA_LOADER_DRIVER_OVERRIDE={:?} EGL_PLATFORM={:?}",
+        gpu::requested(),
+        std::env::var_os("COSMIC_GPU"),
+        std::env::var_os("LIBGL_ALWAYS_SOFTWARE"),
+        std::env::var_os("MESA_LOADER_DRIVER_OVERRIDE"),
+        std::env::var_os("EGL_PLATFORM")
+    );
+    #[cfg(target_os = "redox")]
     if gpu::requested() {
         // Render on the GPU (surfaceless EGL on the render node) into a texture.
         let attempt = (|| -> Result<(EGLDisplay, GlesRenderer, GlesTexture), Error> {
@@ -226,7 +235,7 @@ where
                     Ok(RawWindowHandle::Orbital(handle)) => handle.window.as_ptr() as usize as i32,
                     _ => -1,
                 };
-                info!("Winit backend: rendering on the GPU (surfaceless EGL), presenting into the Orbital window");
+                warn!("SP3: Winit backend rendering on the GPU (surfaceless EGL), presenting into the Orbital window");
                 gpu = Some(gpu::GpuPresent::new(texture, (size.width as i32, size.height as i32).into(), fd));
                 gpu_display = Some(display);
                 renderer_opt = Some(renderer);
