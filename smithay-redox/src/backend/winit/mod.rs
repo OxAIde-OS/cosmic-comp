@@ -260,6 +260,15 @@ where
             Err(err) => warn!("GPU rendering unavailable ({err}), using the software window surface"),
         }
     }
+    // The comp's own EGL display is up: the Mesa driver override it needed (crocus, from the session script) must
+    // not leak into the Wayland clients it spawns (panel, dock, apps). With gpu.i915 visible in their namespace they
+    // would pick crocus too, which needs dmabuf the comp does not offer, so they never attach a buffer (#20).
+    // COSMIC_CLIENT_MESA_DRIVER (session script: swrast) replaces the override for everything started from now on.
+    #[cfg(target_os = "redox")]
+    #[allow(unused_unsafe)]
+    if let Some(v) = std::env::var_os("COSMIC_CLIENT_MESA_DRIVER") {
+        unsafe { std::env::set_var("MESA_LOADER_DRIVER_OVERRIDE", v) };
+    }
 
     let renderer: R = match renderer_opt {
         Some(renderer) => renderer.into(),
