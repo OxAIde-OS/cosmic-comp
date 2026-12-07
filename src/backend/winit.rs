@@ -317,7 +317,11 @@ pub fn init_backend(
                         };
                         SP3_EV_KIND[k].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                     }
-                    if matches!(event, WinitEvent::Redraw) {
+                    if matches!(
+                        event,
+                        WinitEvent::Redraw
+                            | WinitEvent::Input(smithay::backend::input::InputEvent::DeviceAdded { .. })
+                    ) {
                         SP3_EV_REDRAW.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                     } else {
                         SP3_EV_OTHER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);

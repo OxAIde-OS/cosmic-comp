@@ -543,6 +543,11 @@ impl<F: FnMut(WinitEvent)> WinitEventLoopApp<'_, F> {
 
 impl<F: FnMut(WinitEvent)> ApplicationHandler for WinitEventLoopApp<'_, F> {
     fn resumed(&mut self, _event_loop: &ActiveEventLoop) {
+        // On Redox winit calls resumed() on every pump (~110x/s here): announce the virtual device once.
+        static ANNOUNCED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        if ANNOUNCED.swap(true, std::sync::atomic::Ordering::Relaxed) {
+            return;
+        }
         (self.callback)(WinitEvent::Input(InputEvent::DeviceAdded {
             device: WinitVirtualDevice,
         }));
