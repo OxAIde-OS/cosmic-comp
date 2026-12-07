@@ -1512,6 +1512,7 @@ where
     CosmicMappedRenderElement<R>: RenderElement<R>,
     WorkspaceRenderElement<R>: RenderElement<R>,
 {
+    let sp3_t0 = std::time::Instant::now();
     let elements: Vec<CosmicElement<R>> = workspace_elements(
         gpu,
         renderer,
@@ -1524,6 +1525,7 @@ where
         cursor_mode,
         element_filter,
     )?;
+    let sp3_t_elems = sp3_t0.elapsed();
 
     if let Some(additional_damage) = additional_damage {
         let output_geo = output.geometry().to_local(output).as_logical();
@@ -1535,6 +1537,7 @@ where
         damage_tracker.damage_output(age, &additional_damage_elements)?;
     }
 
+    let sp3_t1 = std::time::Instant::now();
     let res = damage_tracker.render_output(
         renderer,
         target,
@@ -1542,6 +1545,31 @@ where
         &elements,
         CLEAR_COLOR, // TODO use a theme neutral color
     );
+    let sp3_t_draw = sp3_t1.elapsed();
+    if sp3_t_elems + sp3_t_draw > std::time::Duration::from_millis(300) {
+        // SP3 (#20): a slow frame. elements = build + shm/dmabuf import, draw = damage tracker + GL.
+        let scale = output.current_scale().fractional_scale();
+        let mut desc = Vec::new();
+        for (i, e) in elements.iter().enumerate().take(24) {
+            let g = e.geometry(scale.into());
+            desc.push(format!(
+                "#{} {}x{}@{},{}",
+                i, g.size.w, g.size.h, g.loc.x, g.loc.y
+            ));
+        }
+        let damaged = res
+            .as_ref()
+            .ok()
+            .and_then(|r| r.damage.map(|d| d.iter().map(|r| format!("{}x{}@{},{}", r.size.w, r.size.h, r.loc.x, r.loc.y)).collect::<Vec<_>>().join(",")));
+        tracing::warn!(
+            "SP3 slow frame: build+import {:?} draw {:?} | {} elements: {} | damage {:?}",
+            sp3_t_elems,
+            sp3_t_draw,
+            elements.len(),
+            desc.join(" "),
+            damaged
+        );
+    }
 
     res.map(|res| (res, elements))
 }

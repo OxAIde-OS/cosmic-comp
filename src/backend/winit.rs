@@ -205,6 +205,27 @@ pub fn init_backend(
         )
         .map_err(|e| anyhow!("Failed to initilize winit backend: {e:?}"))?;
     init_shaders(backend.renderer().borrow_mut()).context("Failed to initialize renderer")?;
+    {
+        // SP3 (#20): which GL implementation does the comp really render with?
+        let gles: &mut smithay::backend::renderer::gles::GlesRenderer = backend.renderer().borrow_mut();
+        let _ = gles.with_context(|gl| unsafe {
+            use smithay::backend::renderer::gles::ffi;
+            let get = |name| {
+                let p = gl.GetString(name);
+                if p.is_null() {
+                    String::from("?")
+                } else {
+                    std::ffi::CStr::from_ptr(p as *const _).to_string_lossy().into_owned()
+                }
+            };
+            tracing::warn!(
+                "SP3 GL: renderer '{}' vendor '{}' version '{}'",
+                get(ffi::RENDERER),
+                get(ffi::VENDOR),
+                get(ffi::VERSION)
+            );
+        });
+    }
 
     init_egl_client_side(dh, state, &mut backend)?;
 
