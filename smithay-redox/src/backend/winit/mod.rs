@@ -206,7 +206,7 @@ where
     #[allow(unused_mut)]
     let mut renderer_opt: Option<GlesRenderer> = None;
     #[cfg(target_os = "redox")]
-    warn!(
+    debug!(
         "SP3 GPU path: requested={} COSMIC_GPU={:?} LIBGL_ALWAYS_SOFTWARE={:?} MESA_LOADER_DRIVER_OVERRIDE={:?} EGL_PLATFORM={:?}",
         gpu::requested(),
         std::env::var_os("COSMIC_GPU"),
@@ -235,7 +235,24 @@ where
                     Ok(RawWindowHandle::Orbital(handle)) => handle.window.as_ptr() as usize as i32,
                     _ => -1,
                 };
-                warn!("SP3: Winit backend rendering on the GPU (surfaceless EGL), presenting into the Orbital window");
+                let mut renderer = renderer;
+                let name = renderer
+                    .with_context(|gl| unsafe {
+                        let p = gl.GetString(crate::backend::renderer::gles::ffi::RENDERER);
+                        if p.is_null() {
+                            String::from("?")
+                        } else {
+                            std::ffi::CStr::from_ptr(p as *const _).to_string_lossy().into_owned()
+                        }
+                    })
+                    .unwrap_or_else(|_| String::from("?"));
+                let lower = name.to_lowercase();
+                if lower.contains("llvmpipe") || lower.contains("softpipe") || lower.contains("swrast") {
+                    // Mesa silently fell back to a CPU rasteriser: the whole desktop will be slow (#20)
+                    warn!("SP3: the 'GPU' EGL display is a SOFTWARE renderer ('{name}'): no render node in this session? (check the scheme list for gpu.i915 / /etc/login_schemes.toml)");
+                } else {
+                    warn!("SP3: Winit backend rendering on the GPU: '{name}' (surfaceless EGL), presenting into the Orbital window");
+                }
                 gpu = Some(gpu::GpuPresent::new(texture, (size.width as i32, size.height as i32).into(), fd));
                 gpu_display = Some(display);
                 renderer_opt = Some(renderer);
