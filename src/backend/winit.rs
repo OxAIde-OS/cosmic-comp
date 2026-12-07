@@ -36,6 +36,11 @@ use tracing::{error, info, warn};
 
 use super::render::{CursorMode, ScreenFilterStorage, init_shaders};
 
+/// SP3 (#20): consecutive frames without damage. The Redox frame timer re-renders at 60 Hz even when nothing
+/// changes (~13 % CPU idle); after ~1 s without damage or input it backs off to ~15 Hz and returns to 60 Hz on
+/// the first event or damaged frame (the loop also polls Orbital input, so it cannot stop completely).
+static SP3_IDLE_FRAMES: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
 #[derive(Debug)]
 pub struct WinitState {
     // The winit backend currently has no notion of multiple windows
@@ -120,6 +125,11 @@ impl WinitState {
                     .with_context(|| "Failed to submit buffer for display")?;
                 let t_submit = t2.elapsed();
                 sp3_render_stats(t_bind, t_render, t_submit, has_damage);
+                if has_damage {
+                    SP3_IDLE_FRAMES.store(0, std::sync::atomic::Ordering::Relaxed);
+                } else {
+                    SP3_IDLE_FRAMES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                }
                 state.send_frames(&self.output, None);
                 state.update_primary_output(&self.output, &states);
                 state.send_dmabuf_feedback(&self.output, &states, |_| None);
@@ -282,7 +292,10 @@ pub fn init_backend(
         .handle()
         .insert_source(event_source, move |_, _, state| {
             match input
-                .dispatch_new_events(|event| state.process_winit_event(event, &render_ping_handle))
+                .dispatch_new_events(|event| {
+                    SP3_IDLE_FRAMES.store(0, std::sync::atomic::Ordering::Relaxed);
+                    state.process_winit_event(event, &render_ping_handle)
+                })
             {
                 PumpStatus::Continue => {
                     // On Redox the non-blocking pump returns at once, so re-pinging
@@ -313,7 +326,10 @@ pub fn init_backend(
             .handle()
             .insert_source(Timer::from_duration(duration), move |_, _, _| {
                 event_ping_handle.ping();
-                TimeoutAction::ToDuration(duration)
+                // idle backoff (see SP3_IDLE_FRAMES); COSMIC_NO_IDLE_BACKOFF=1 keeps the fixed rate
+                let idle = SP3_IDLE_FRAMES.load(std::sync::atomic::Ordering::Relaxed) >= 60
+                    && std::env::var_os("COSMIC_NO_IDLE_BACKOFF").is_none();
+                TimeoutAction::ToDuration(if idle { Duration::from_millis(66) } else { duration })
             })
             .map_err(|_| anyhow::anyhow!("Failed to init Redox frame timer for winit"))?;
     }
