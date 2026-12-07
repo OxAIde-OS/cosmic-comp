@@ -39,6 +39,8 @@ use super::render::{CursorMode, ScreenFilterStorage, init_shaders};
 /// SP3 (#20): consecutive frames without damage. The Redox frame timer re-renders at 60 Hz even when nothing
 /// changes (~13 % CPU idle); after ~1 s without damage or input it backs off to ~15 Hz and returns to 60 Hz on
 /// the first event or damaged frame (the loop also polls Orbital input, so it cannot stop completely).
+static SP3_EV_REDRAW: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+static SP3_EV_OTHER: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 static SP3_IDLE_FRAMES: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
 #[derive(Debug)]
@@ -293,7 +295,14 @@ pub fn init_backend(
         .insert_source(event_source, move |_, _, state| {
             match input
                 .dispatch_new_events(|event| {
-                    SP3_IDLE_FRAMES.store(0, std::sync::atomic::Ordering::Relaxed);
+                    // Redraw requests come with every pump on Redox: they must not count as activity
+                    // (they would keep the timer at 60 Hz forever).
+                    if matches!(event, WinitEvent::Redraw) {
+                        SP3_EV_REDRAW.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    } else {
+                        SP3_EV_OTHER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        SP3_IDLE_FRAMES.store(0, std::sync::atomic::Ordering::Relaxed);
+                    }
                     state.process_winit_event(event, &render_ping_handle)
                 })
             {
@@ -502,8 +511,11 @@ fn sp3_render_stats(bind: Duration, render: Duration, submit: Duration, damage: 
     s.max_submit = s.max_submit.max(submit);
     if s.since.elapsed() >= Duration::from_secs(5) {
         tracing::warn!(
-            "SP3 render/5s: frames {} with-damage {} | bind {:?} render {:?} (max {:?}) submit {:?} (max {:?}) total",
-            s.n, s.dmg, s.bind, s.render, s.max_render, s.submit, s.max_submit
+            "SP3 render/5s: frames {} with-damage {} | bind {:?} render {:?} (max {:?}) submit {:?} (max {:?}) total | events: redraw {} other {} | idle frames {}",
+            s.n, s.dmg, s.bind, s.render, s.max_render, s.submit, s.max_submit,
+            SP3_EV_REDRAW.swap(0, std::sync::atomic::Ordering::Relaxed),
+            SP3_EV_OTHER.swap(0, std::sync::atomic::Ordering::Relaxed),
+            SP3_IDLE_FRAMES.load(std::sync::atomic::Ordering::Relaxed)
         );
         *g = None;
     }
