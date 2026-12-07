@@ -267,7 +267,16 @@ where
     #[cfg(target_os = "redox")]
     #[allow(unused_unsafe)]
     if let Some(v) = std::env::var_os("COSMIC_CLIENT_MESA_DRIVER") {
-        unsafe { std::env::set_var("MESA_LOADER_DRIVER_OVERRIDE", v) };
+        unsafe {
+            if v == "swrast" {
+                // MESA_LOADER_DRIVER_OVERRIDE=swrast loads swrast on the DRM image path, where libEGL then dies with
+                // "did not find extension DRI_IMAGE_DRIVER"; LIBGL_ALWAYS_SOFTWARE selects the wl_shm software path.
+                std::env::remove_var("MESA_LOADER_DRIVER_OVERRIDE");
+                std::env::set_var("LIBGL_ALWAYS_SOFTWARE", "1");
+            } else {
+                std::env::set_var("MESA_LOADER_DRIVER_OVERRIDE", v);
+            }
+        }
     }
 
     let renderer: R = match renderer_opt {
