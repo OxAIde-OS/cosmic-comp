@@ -91,7 +91,7 @@ impl GpuPresent {
         }
         let secs = now.duration_since(since).as_secs_f64();
         let n = st.frames.max(1) as f64;
-        tracing::warn!(
+        tracing::debug!(
             "SP3 gpu present: {:.1} fps, {} full ({} tracker-full), {} skipped (no damage); {:.2} Mpx/s read; per present: read {:.1} ms, copy {:.1} ms, sync {:.1} ms; worst {:.1} ms",
             st.frames as f64 / secs,
             st.full,

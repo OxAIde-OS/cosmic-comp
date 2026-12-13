@@ -76,7 +76,7 @@ impl WinitState {
                         )
                     })
                     .collect();
-                tracing::warn!("SP3 layers on {}: {}", self.output.name(), layers.join("; "));
+                tracing::debug!("SP3 layers on {}: {}", self.output.name(), layers.join("; "));
                 {
                     let shell = state.shell.read();
                     let mut counts = Vec::new();
@@ -91,7 +91,7 @@ impl WinitState {
                                 .join(",")
                         ));
                     }
-                    tracing::warn!("SP3 windows: {} ; set-minimized {}", counts.join(" | "),
+                    tracing::debug!("SP3 windows: {} ; set-minimized {}", counts.join(" | "),
                         shell.workspaces.sets.values().map(|s| s.minimized_windows.len()).sum::<usize>());
                 }
             }
@@ -534,7 +534,7 @@ fn sp3_render_stats(bind: Duration, render: Duration, submit: Duration, damage: 
     s.max_render = s.max_render.max(render);
     s.max_submit = s.max_submit.max(submit);
     if s.since.elapsed() >= Duration::from_secs(5) {
-        tracing::warn!(
+        tracing::debug!(
             "SP3 render/5s: frames {} with-damage {} | bind {:?} render {:?} (max {:?}) submit {:?} (max {:?}) total | events: redraw {} other {} | idle frames {} | kinds redraw/focus/resized/close/motion/button/key/deviceadded/input-other/unknown {:?}",
             s.n, s.dmg, s.bind, s.render, s.max_render, s.submit, s.max_submit,
             SP3_EV_REDRAW.swap(0, std::sync::atomic::Ordering::Relaxed),

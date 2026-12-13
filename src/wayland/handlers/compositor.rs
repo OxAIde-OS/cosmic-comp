@@ -373,7 +373,7 @@ impl CompositorHandler for State {
                         let mut cached = states.cached_state.get::<smithay::wayland::shell::wlr_layer::LayerSurfaceCachedState>();
                         (cached.current().size, cached.current().anchor)
                     });
-                    tracing::warn!(
+                    tracing::debug!(
                         "SP3 arrange: layer #{} requested size {:?} anchor {:?} -> arrange changed {}",
                         surface.id().protocol_id(),
                         req,
@@ -465,7 +465,7 @@ pub fn flush_commit_stats() {
     if let Some((since, map)) = guard.as_ref() {
         if since.elapsed().as_secs_f64() >= 5.0 {
             let line: Vec<String> = map.iter().map(|(k, v)| format!("{k}: {v}")).collect();
-            tracing::warn!("SP3 commits/5s: {}", line.join("; "));
+            tracing::debug!("SP3 commits/5s: {}", line.join("; "));
             *guard = None;
         }
     }

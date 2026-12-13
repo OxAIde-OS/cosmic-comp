@@ -414,7 +414,7 @@ impl LayerMap {
                 // the spec by sending a configure event before a prior commit.
                 if size_changed && initial_configure_sent {
                     let serial = layer.0.surface.send_pending_configure();
-                    tracing::warn!(
+                    tracing::debug!(
                         "SP3 arrange: configure for layer {:?}: size {:?} location {:?} -> serial {:?}",
                         wayland_server::Resource::id(layer.wl_surface()),
                         size,
@@ -422,7 +422,7 @@ impl LayerMap {
                         serial
                     );
                 } else {
-                    tracing::warn!(
+                    tracing::debug!(
                         "SP3 arrange: NO configure for layer {:?}: size {:?} size_changed {} initial_configure_sent {}",
                         wayland_server::Resource::id(layer.wl_surface()),
                         size,
