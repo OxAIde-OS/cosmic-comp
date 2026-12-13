@@ -227,6 +227,9 @@ impl State {
                         );
                     }
 
+                    if state == smithay::backend::input::KeyState::Pressed {
+                        crate::ktrace::key_in(&format!("keycode {}", keycode.raw()));
+                    }
                     let serial = SERIAL_COUNTER.next_serial();
                     let time = Event::time_msec(&event);
                     let keyboard = seat.get_keyboard().unwrap();

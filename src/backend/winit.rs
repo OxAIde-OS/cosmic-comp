@@ -129,6 +129,9 @@ impl WinitState {
                 let t_submit = t2.elapsed();
                 sp3_render_stats(t_bind, t_render, t_submit, has_damage);
                 if has_damage {
+                    crate::ktrace::after_key("comp-present", &format!("render {t_render:?} submit {t_submit:?}"));
+                }
+                if has_damage {
                     SP3_IDLE_FRAMES.store(0, std::sync::atomic::Ordering::Relaxed);
                 } else {
                     SP3_IDLE_FRAMES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);

@@ -34,6 +34,7 @@ pub mod dbus;
 #[cfg(feature = "debug")]
 pub mod debug;
 pub mod hooks;
+pub mod ktrace;
 pub mod input;
 mod logger;
 pub mod session;

@@ -263,6 +263,7 @@ impl CompositorHandler for State {
         // first load the buffer for various smithay helper functions (which also initializes the RendererSurfaceState)
         on_commit_buffer_handler::<Self>(surface);
         commit_stats(surface);
+        crate::ktrace::after_key("comp-commit", &format!("surface #{}", smithay::reexports::wayland_server::Resource::id(surface).protocol_id()));
 
         // and refresh smithays internal state
         self.common.on_commit(surface);
