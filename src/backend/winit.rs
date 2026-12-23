@@ -245,6 +245,11 @@ pub fn init_backend(
 
     init_egl_client_side(dh, state, &mut backend)?;
 
+    // #69: cosmic-comp draws every cursor itself (client shapes, grab hand, ...). On Redox the
+    // comp is one Orbital window, so hide Orbital's own cursor over it, or two cursors show.
+    #[cfg(target_os = "redox")]
+    backend.window().set_cursor_visible(false);
+
     let name = "WINIT-0".to_string();
     let size = backend.window_size();
     let props = PhysicalProperties {
