@@ -144,7 +144,11 @@ impl PointerAxisEvent<WinitInput> for WinitMouseWheelEvent {
         match (axis, self.delta) {
             (Axis::Horizontal, MouseScrollDelta::PixelDelta(delta)) => Some(-delta.x),
             (Axis::Vertical, MouseScrollDelta::PixelDelta(delta)) => Some(-delta.y),
-            (_, MouseScrollDelta::LineDelta(_, _)) => None,
+            // Also report a continuous amount for wheel notches (15 px per notch, the value libinput uses):
+            // cosmic-comp only builds an axis frame when amount() is Some, so with None here the
+            // wheel (LineDelta from Orbital) never reached any Wayland client (#65).
+            (Axis::Horizontal, MouseScrollDelta::LineDelta(x, _)) => Some(-x as f64 * 15.),
+            (Axis::Vertical, MouseScrollDelta::LineDelta(_, y)) => Some(-y as f64 * 15.),
         }
     }
 
