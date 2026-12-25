@@ -198,7 +198,7 @@ where
                 if info.name().to_str().map(|x| x == "DPMS").unwrap_or(false) {
                     // so we can use that to turn on / off the connector
                     trace!(connector = ?conn, "Setting DPMS {}", enabled);
-                    dev.set_property(
+                    let res = dev.set_property(
                         conn,
                         *handle,
                         if enabled {
@@ -206,8 +206,15 @@ where
                         } else {
                             drm_ffi::DRM_MODE_DPMS_OFF.into()
                         },
-                    )
-                    .map_err(|source| {
+                    );
+                    // Redox: the display driver lists DPMS but has no MODE_OBJ_SETPROPERTY yet (the ioctl
+                    // is not in relibc's redox-ioctl); the CRTC modeset still drives the connector.
+                    #[cfg(target_os = "redox")]
+                    let res = res.or_else(|err| {
+                        trace!(connector = ?conn, ?err, "DPMS not settable, ignoring");
+                        Ok(())
+                    });
+                    res.map_err(|source| {
                         Error::Access(AccessError {
                             errmsg: "Failed to set property of connector",
                             dev: dev.dev_path(),
