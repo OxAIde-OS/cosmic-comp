@@ -258,6 +258,17 @@ fn init_redox_input(
     consumer: std::fs::File,
 ) -> Result<()> {
     evlh.insert_source(redox::input_backend(consumer), move |event, _, state| {
+        if let smithay::backend::input::InputEvent::Special(focus) = event {
+            // our VT was (de)activated: stop rendering while another VT shows, redraw when we get it back
+            warn!("SP3: VT {}", if focus.focused { "activated" } else { "deactivated" });
+            state.backend.kms().session.set_active(focus.focused);
+            if focus.focused {
+                for output in state.common.shell.read().outputs() {
+                    state.backend.kms().schedule_render(output);
+                }
+            }
+            return;
+        }
         state.process_input_event(event);
 
         for output in state.common.shell.read().outputs() {
@@ -621,6 +632,10 @@ impl KmsState {
     }
 
     pub fn schedule_render(&mut self, output: &Output) {
+        #[cfg(target_os = "redox")]
+        if !self.session.is_foreground() {
+            return;
+        }
         for surface in self
             .drm_devices
             .values()
@@ -706,6 +721,10 @@ impl KmsState {
 
 impl KmsGuard<'_> {
     pub fn schedule_render(&mut self, output: &Output) {
+        #[cfg(target_os = "redox")]
+        if !self.session.is_foreground() {
+            return;
+        }
         for surface in self
             .drm_devices
             .values()

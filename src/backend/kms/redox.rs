@@ -59,6 +59,8 @@ struct Inner {
     /// The display file, until the DRM device takes it.
     display: Option<File>,
     vt: Option<usize>,
+    /// False while another VT owns the display (inputd focus events, OxAIde-OS/base#35).
+    active: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -80,8 +82,8 @@ impl RedoxSession {
         let consumer = std::fs::OpenOptions::new()
             .read(true)
             .custom_flags(libc::O_NONBLOCK)
-            .open("/scheme/input/consumer")
-            .context("Failed to open /scheme/input/consumer")?;
+            .open("/scheme/input/consumer/focus")
+            .context("Failed to open /scheme/input/consumer/focus")?;
 
         let name = CString::new("display").unwrap();
         let fd = unsafe {
@@ -107,10 +109,19 @@ impl RedoxSession {
 
         Ok((
             Self {
-                inner: Rc::new(RefCell::new(Inner { display: Some(display), vt })),
+                inner: Rc::new(RefCell::new(Inner { display: Some(display), vt, active: true })),
             },
             consumer,
         ))
+    }
+
+    /// False while another VT shows (rendering is paused, modesets stay valid).
+    pub fn is_foreground(&self) -> bool {
+        self.inner.borrow().active
+    }
+
+    pub fn set_active(&self, active: bool) {
+        self.inner.borrow_mut().active = active;
     }
 
     pub fn vt(&self) -> Option<usize> {

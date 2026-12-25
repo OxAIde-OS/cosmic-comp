@@ -28,6 +28,7 @@ const EVENT_KEY: i64 = 1;
 const EVENT_MOUSE: i64 = 2;
 const EVENT_BUTTON: i64 = 3;
 const EVENT_SCROLL: i64 = 4;
+const EVENT_FOCUS: i64 = 6;
 const EVENT_MOUSE_RELATIVE: i64 = 11;
 
 /// ESTALE: the display this consumer belonged to was replaced.
@@ -39,6 +40,12 @@ struct RawEvent {
     code: i64,
     a: i64,
     b: i64,
+}
+
+/// The consumer's VT was activated (`focused`) or deactivated (inputd `consumer/focus`, OxAIde-OS/base#35).
+#[derive(Debug, Clone, Copy)]
+pub struct RedoxFocusEvent {
+    pub focused: bool,
 }
 
 /// Marker used to define the `InputBackend` types for the Redox input backend.
@@ -250,7 +257,7 @@ impl InputBackend for RedoxInput {
 
     type SwitchToggleEvent = UnusedEvent;
 
-    type SpecialEvent = UnusedEvent;
+    type SpecialEvent = RedoxFocusEvent;
 }
 
 /// Orbital's key scancodes (PS/2 set 1 based, `orbclient::K_*`) to Linux evdev key codes.
@@ -454,6 +461,10 @@ impl EventSource for RedoxInputBackend {
                         InputEvent::PointerAxis {
                             event: RedoxAxisEvent { time, x: ev.a as i32, y: ev.b as i32 },
                         },
+                        &mut (),
+                    ),
+                    EVENT_FOCUS => callback(
+                        InputEvent::Special(RedoxFocusEvent { focused: ev.a > 0 }),
                         &mut (),
                     ),
                     _ => {}
