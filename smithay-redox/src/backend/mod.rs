@@ -99,6 +99,9 @@ pub mod udev;
 #[cfg(feature = "backend_vulkan")]
 pub mod vulkan;
 
+#[cfg(target_os = "redox")]
+pub mod redox_input;
+
 #[cfg(feature = "backend_winit")]
 pub mod winit;
 

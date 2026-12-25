@@ -26,7 +26,7 @@ use smithay::{
         egl::{EGLContext, EGLDevice, EGLDisplay},
         input::InputEvent,
         renderer::{glow::GlowRenderer, multigpu::GpuManager},
-        session::{Event as SessionEvent, Session, libseat::LibSeatSession},
+        session::{Event as SessionEvent, Session},
     },
     output::Output,
     reexports::{
@@ -58,11 +58,18 @@ mod drm_helpers;
 pub mod render;
 mod socket;
 mod surface;
+#[cfg(target_os = "redox")]
+pub mod redox;
 use device::*;
 pub(crate) use surface::Surface;
 pub use surface::Timings;
 
 use super::render::{CLEAR_COLOR, CursorMode, output_elements};
+
+#[cfg(target_os = "redox")]
+pub type KmsSession = redox::RedoxSession;
+#[cfg(not(target_os = "redox"))]
+pub type KmsSession = smithay::backend::session::libseat::LibSeatSession;
 
 #[derive(Debug)]
 pub struct KmsState {
@@ -74,7 +81,7 @@ pub struct KmsState {
     pub software_renderer: Option<GlowRenderer>,
     pub api: GpuManager<GbmGlowBackend<DrmDeviceFd>>,
 
-    pub session: LibSeatSession,
+    pub session: KmsSession,
     #[cfg(feature = "libinput")]
     libinput: Libinput,
 
@@ -85,7 +92,7 @@ pub struct KmsGuard<'a> {
     pub drm_devices: IndexMap<DrmNode, LockedDevice<'a>>,
     pub primary_node: Arc<RwLock<Option<DrmNode>>>,
     api: &'a mut GpuManager<GbmGlowBackend<DrmDeviceFd>>,
-    session: &'a LibSeatSession,
+    session: &'a KmsSession,
 }
 
 pub fn init_backend(
@@ -94,7 +101,11 @@ pub fn init_backend(
     state: &mut State,
 ) -> Result<()> {
     // establish session
-    let (session, notifier) = LibSeatSession::new().context("Failed to acquire session")?;
+    #[cfg(target_os = "redox")]
+    let (session, redox_consumer) = KmsSession::new().context("Failed to open the input consumer and display")?;
+    #[cfg(not(target_os = "redox"))]
+    #[allow(unused_variables)]
+    let (session, notifier) = KmsSession::new().context("Failed to acquire session")?;
 
     // setup input
     #[cfg(feature = "libinput")]
@@ -154,6 +165,17 @@ pub fn init_backend(
             Err(err) => warn!("Failed to add device {}: {:?}", path.display(), err),
         }
     }
+    #[cfg(target_os = "redox")]
+    for (dev, path) in redox::device_list() {
+        match state.device_added(dev, &path, dh) {
+            Ok(added) => outputs.extend(added),
+            Err(err) => warn!("Failed to add device {}: {:?}", path.display(), err),
+        }
+    }
+    // input from the input scheme (no libinput)
+    #[cfg(target_os = "redox")]
+    init_redox_input(dh, &event_loop.handle(), redox_consumer)
+        .context("Failed to initialize the Redox input backend")?;
 
     if let Err(err) = state.backend.kms().select_primary_gpu(dh) {
         warn!("Failed to determine primary gpu: {}", err);
@@ -192,11 +214,11 @@ pub fn init_backend(
 #[cfg(feature = "libinput")]
 fn init_libinput(
     dh: &DisplayHandle,
-    session: &LibSeatSession,
+    session: &KmsSession,
     evlh: &LoopHandle<'static, State>,
 ) -> Result<Libinput> {
     let mut libinput_context =
-        Libinput::new_with_udev::<LibinputSessionInterface<LibSeatSession>>(session.clone().into());
+        Libinput::new_with_udev::<LibinputSessionInterface<KmsSession>>(session.clone().into());
     libinput_context
         .udev_assign_seat(&session.seat())
         .map_err(|_| anyhow::anyhow!("Failed to assign seat to libinput"))?;
@@ -227,6 +249,28 @@ fn init_libinput(
     RelativePointerManagerState::new::<State>(dh);
 
     Ok(libinput_context)
+}
+
+#[cfg(target_os = "redox")]
+fn init_redox_input(
+    dh: &DisplayHandle,
+    evlh: &LoopHandle<'static, State>,
+    consumer: std::fs::File,
+) -> Result<()> {
+    evlh.insert_source(redox::input_backend(consumer), move |event, _, state| {
+        state.process_input_event(event);
+
+        for output in state.common.shell.read().outputs() {
+            state.backend.kms().schedule_render(output);
+        }
+    })
+    .map_err(|err| err.error)
+    .context("Failed to initialize the Redox input event source")?;
+
+    // Create relative pointer global
+    RelativePointerManagerState::new::<State>(dh);
+
+    Ok(())
 }
 
 fn determine_boot_gpu(seat: String) -> Option<DrmNode> {
