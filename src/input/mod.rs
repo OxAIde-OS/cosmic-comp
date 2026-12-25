@@ -395,6 +395,27 @@ impl State {
                         (output_geometry.loc.y + output_geometry.size.h - 1) as f64,
                     );
 
+                    #[cfg(target_os = "redox")]
+                    {
+                        // Bring-up diagnostics of the KMS port (cosmic-comp#6): where is the pointer, once per second
+                        use std::sync::atomic::{AtomicU64, Ordering};
+                        static LAST: AtomicU64 = AtomicU64::new(0);
+                        let now = std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .map_or(0, |d| d.as_secs());
+                        if LAST.swap(now, Ordering::Relaxed) != now {
+                            tracing::warn!(
+                                "pointer at ({:.0},{:.0}) on output {} {:?} (delta {:?}, outputs: {:?})",
+                                position.x,
+                                position.y,
+                                output.name(),
+                                output.geometry(),
+                                event.delta(),
+                                shell.outputs().map(|o| (o.name(), o.geometry())).collect::<Vec<_>>()
+                            );
+                        }
+                    }
+
                     let new_under = State::surface_under(position, &output, &shell)
                         .map(|(target, pos)| (target, pos.as_logical()));
 
