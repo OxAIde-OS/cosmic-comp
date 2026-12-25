@@ -409,14 +409,47 @@ fn init_egl_client_side(
     state: &mut State,
     renderer: &mut WinitGraphicsBackend<GlowRenderer>,
 ) -> Result<()> {
-    let render_node = EGLDevice::device_for_display(renderer.renderer().egl_context().display())
-        .and_then(|device| device.try_get_render_node());
-
+    let egl_device = EGLDevice::device_for_display(renderer.renderer().egl_context().display());
     let dmabuf_formats = renderer.renderer().dmabuf_formats();
 
-    match render_node {
-        Ok(Some(node)) => {
-            let feedback = DmabufFeedbackBuilder::new(node.dev_id(), dmabuf_formats.clone())
+    // The DRM node the buffers come from. Linux resolves it through stat()'s
+    // st_rdev; on Redox the render node is a scheme path whose st_rdev is not a
+    // DRM device number, so smithay's DrmNode lookup fails and the comp used to
+    // skip linux-dmabuf/wl_drm altogether (OxAIde-OS/cosmic-comp#5).
+    let (node_path, dev_id, how) = match egl_device.as_ref() {
+        Ok(device) => {
+            let path = device.render_device_path().ok();
+            match device.try_get_render_node() {
+                Ok(Some(node)) => {
+                    let p = path
+                        .clone()
+                        .or_else(|| node.dev_path_with_type(NodeType::Render))
+                        .or_else(|| node.dev_path());
+                    (p, Some(node.dev_id()), "drm node")
+                }
+                _ if cfg!(target_os = "redox") => (path, None, "redox fallback"),
+                _ => (path, None, "none"),
+            }
+        }
+        Err(_) => (None, None, "no egl device"),
+    };
+    let redox = cfg!(target_os = "redox") && egl_device.is_ok();
+    let node_path = node_path.or_else(|| redox.then(|| std::path::PathBuf::from("/scheme/gpu.i915/renderD128")));
+    // A fixed device number (Linux encoding of 226:128, the first render node)
+    // names the node in the dma-buf feedback; clients compare it to their own.
+    let dev_id = dev_id.or_else(|| redox.then_some((226u64 << 8) | 128));
+
+    let summary = format!(
+        "SP3 linux-dmabuf: render node {:?} dev {:?} ({how}), {} dmabuf import formats, {} EGL display extensions",
+        node_path,
+        dev_id,
+        dmabuf_formats.iter().count(),
+        renderer.renderer().egl_context().display().extensions().len()
+    );
+
+    match (dev_id, node_path) {
+        (Some(dev_id), Some(path)) => {
+            let feedback = DmabufFeedbackBuilder::new(dev_id as libc::dev_t, dmabuf_formats.clone())
                 .build()
                 .unwrap();
 
@@ -425,31 +458,12 @@ fn init_egl_client_side(
                 .dmabuf_state
                 .create_global_with_default_feedback::<State>(dh, &feedback);
 
-            let render_node = render_node.unwrap().unwrap();
-            let _drm_global_id = state.common.wl_drm_state.create_global::<State>(
-                dh,
-                render_node
-                    .dev_path_with_type(NodeType::Render)
-                    .or_else(|| render_node.dev_path())
-                    .ok_or(anyhow!(
-                        "Could not determine path for gpu node: {}",
-                        render_node
-                    ))?,
-                dmabuf_formats,
-                &dmabuf_global,
-            );
+            let _drm_global_id = state.common.wl_drm_state.create_global::<State>(dh, path, dmabuf_formats, &dmabuf_global);
 
+            warn!("{summary}: linux-dmabuf and wl_drm advertised");
             info!("EGL hardware-acceleration enabled.");
         }
-        Ok(None) => {
-            warn!("Failed to query render node. Unable to initialize bind display to EGL.")
-        }
-        Err(err) => {
-            warn!(
-                ?err,
-                "Failed to egl device for display. Unable to initialize bind display to EGL."
-            )
-        }
+        _ => warn!("{summary}: NOT advertised (no render node). Unable to initialize bind display to EGL."),
     }
 
     Ok(())
