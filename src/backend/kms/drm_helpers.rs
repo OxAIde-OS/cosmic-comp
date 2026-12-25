@@ -160,11 +160,15 @@ pub fn interface_name(device: &impl ControlDevice, connector: connector::Handle)
         }
     };
 
-    Ok(format!(
-        "{}-{}",
-        interface_short_name,
+    // A driver that does not report the connector type (type id 0 for all): the object id keeps the names
+    // of several outputs unique.
+    let id = if matches!(conn_info.interface(), connector::Interface::Unknown) {
+        u32::from(connector)
+    } else {
         conn_info.interface_id()
-    ))
+    };
+
+    Ok(format!("{}-{}", interface_short_name, id))
 }
 
 #[cfg(feature = "libdisplay-info")]
