@@ -303,6 +303,10 @@ pub struct RedoxInputBackend {
     /// Area the absolute pointer coordinates refer to (the screen), updated by the backend owner.
     pub abs_size: Rc<Cell<(i32, i32)>>,
     added: bool,
+    /// raw events seen: [key, mouse abs, mouse rel, button, scroll, other]
+    seen: [u64; 6],
+    last_report: Instant,
+    reported_total: u64,
 }
 
 impl RedoxInputBackend {
@@ -315,6 +319,9 @@ impl RedoxInputBackend {
             pressed: 0,
             abs_size: Rc::new(Cell::new((1920, 1080))),
             added: false,
+            seen: [0; 6],
+            last_report: Instant::now(),
+            reported_total: 0,
         }
     }
 }
@@ -338,6 +345,15 @@ impl EventSource for RedoxInputBackend {
             self.added = true;
             callback(InputEvent::DeviceAdded { device: RedoxVirtualDevice }, &mut ());
         }
+        let total: u64 = self.seen.iter().sum();
+        if total != self.reported_total && self.last_report.elapsed().as_secs() >= 5 {
+            tracing::warn!(
+                "Redox input: events so far key={} abs={} rel={} button={} scroll={} other={}",
+                self.seen[0], self.seen[1], self.seen[2], self.seen[3], self.seen[4], self.seen[5]
+            );
+            self.last_report = Instant::now();
+            self.reported_total = total;
+        }
         loop {
             let mut raw = [RawEvent::default(); 16];
             let bytes = unsafe {
@@ -360,6 +376,20 @@ impl EventSource for RedoxInputBackend {
             };
             let time = self.start.elapsed().as_millis() as u64;
             for ev in &raw[..n] {
+                // Bring-up diagnostics (warn level: the comp's logger caps its own crates at warn): the first
+                // event of each kind, and a summary every 5 s while events arrive.
+                let kind = match ev.code {
+                    EVENT_KEY => 0,
+                    EVENT_MOUSE => 1,
+                    EVENT_MOUSE_RELATIVE => 2,
+                    EVENT_BUTTON => 3,
+                    EVENT_SCROLL => 4,
+                    _ => 5,
+                };
+                if self.seen[kind] == 0 {
+                    tracing::warn!("Redox input: first event of kind {} (code {}, a={}, b={})", kind, ev.code, ev.a, ev.b);
+                }
+                self.seen[kind] += 1;
                 match ev.code {
                     EVENT_KEY => {
                         let scancode = ev.b as u8;
