@@ -282,7 +282,10 @@ impl State {
                 render_node,
                 render_formats,
                 texture_formats,
-                egl.device.is_software(),
+                // SP3: Mesa's surfaceless EGL path reports its software EGLDevice even when
+                // the crocus DRI driver is loaded on the display file; trust the loaded
+                // driver (verified by the MESA-LOADER log) on Redox.
+                egl.device.is_software() && !cfg!(target_os = "redox"),
             )
         };
 
