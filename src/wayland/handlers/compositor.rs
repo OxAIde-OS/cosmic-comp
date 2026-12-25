@@ -214,6 +214,11 @@ impl CompositorHandler for State {
                         }
                     }
                 }
+                // SP3: PRIME fds on Redox are not pollable (no implicit fence); waiting for
+                // readability would block every dmabuf commit forever.
+                if cfg!(target_os = "redox") {
+                    return;
+                }
                 if let Ok((blocker, source)) = dmabuf.generate_blocker(Interest::READ) {
                     let client = surface.client().unwrap();
                     let res =
