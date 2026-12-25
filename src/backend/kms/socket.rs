@@ -39,9 +39,10 @@ impl State {
             &self.common.socket.to_string_lossy(),
             render_node
                 .dev_path()
-                .unwrap()
+                .or_else(|| render_node.dev_path_with_type(NodeType::Render))
+                .ok_or_else(|| anyhow!("no device path for node {}", render_node))?
                 .file_name()
-                .unwrap()
+                .ok_or_else(|| anyhow!("device path of node {} has no file name", render_node))?
                 .to_string_lossy()
         );
 
@@ -98,7 +99,7 @@ impl State {
             })
             .context("Failed to add gpu-wayland socket to the event loop")?;
 
-        info!(socket_name, ?render_node, "Added gpu-specific socket.");
+        warn!(socket_name, ?render_node, "SP3: added gpu-specific socket.");
 
         Ok(Socket {
             token,

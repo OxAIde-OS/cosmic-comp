@@ -306,6 +306,19 @@ impl State {
             )
             .with_context(|| format!("Failed to add drm device to event loop: {}", dev))?;
 
+        warn!(
+            ?drm_node,
+            ?render_node,
+            is_software,
+            dev_path = ?render_node.dev_path(),
+            render_path = ?render_node.dev_path_with_type(NodeType::Render),
+            "SP3: GPU-specific client socket: {}",
+            if is_software {
+                "NOT created, the EGL device is software"
+            } else {
+                "creating it"
+            }
+        );
         let socket = match (!is_software)
             .then(|| self.create_socket(dh, render_node, texture_formats.clone()))
             .transpose()
