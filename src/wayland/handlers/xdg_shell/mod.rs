@@ -42,6 +42,11 @@ impl XdgShellHandler for State {
     }
 
     fn new_toplevel(&mut self, surface: ToplevelSurface) {
+        #[cfg(target_os = "redox")]
+        tracing::warn!(
+            "SP3: new xdg toplevel (surface #{})",
+            smithay::reexports::wayland_server::Resource::id(surface.wl_surface()).protocol_id()
+        );
         let mut shell = self.common.shell.write();
         let seat = shell.seats.last_active().clone();
 

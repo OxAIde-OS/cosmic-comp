@@ -475,6 +475,28 @@ pub fn flush_commit_stats() {
 fn commit_stats(surface: &WlSurface) {
     use smithay::reexports::wayland_server::Resource as _;
     let size = with_renderer_surface_state(surface, |state| state.buffer_size()).flatten();
+    #[cfg(target_os = "redox")]
+    if size.is_some() {
+        // bring-up diagnostics (KMS port): the first buffer of every surface, with its kind (shm/dmabuf/egl)
+        use std::collections::HashSet;
+        use std::sync::Mutex;
+        static SEEN: Mutex<Option<HashSet<u32>>> = Mutex::new(None);
+        let id = smithay::reexports::wayland_server::Resource::id(surface).protocol_id();
+        let first = SEEN.lock().unwrap().get_or_insert_with(Default::default).insert(id);
+        if first {
+            let kind = with_renderer_surface_state(surface, |state| {
+                state.buffer().map(|b| format!("{:?}", smithay::backend::renderer::buffer_type(b)))
+            })
+            .flatten();
+            tracing::warn!(
+                "SP3: first buffer of {} surface #{}: {:?} {:?}",
+                smithay::wayland::compositor::get_role(surface).unwrap_or("?"),
+                id,
+                size,
+                kind
+            );
+        }
+    }
     let key = format!(
         "{} #{} {}",
         smithay::wayland::compositor::get_role(surface).unwrap_or("?"),
