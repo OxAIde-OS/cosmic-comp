@@ -222,6 +222,13 @@ impl LegacyDrmSurface {
         Ok(())
     }
 
+    #[cfg(target_os = "redox")]
+    fn redox_flip_event(&self, refresh_hz: u32) {
+        if let DrmDeviceInternal::Legacy(dev) = &*self.fd {
+            dev.redox_flips.queue(self.crtc, refresh_hz);
+        }
+    }
+
     pub fn commit_pending(&self) -> bool {
         *self.pending.read().unwrap() != *self.state.read().unwrap()
     }
@@ -317,6 +324,9 @@ impl LegacyDrmSurface {
             // this will result in wasting a frame, because this flip will need to wait
             // for `set_crtc`, but is necessary to drive the event loop and thus provide
             // a more consistent api.
+            #[cfg(target_os = "redox")]
+            self.redox_flip_event(pending.mode.vrefresh());
+            #[cfg(not(target_os = "redox"))]
             ControlDevice::page_flip(&*self.fd, self.crtc, framebuffer, PageFlipFlags::EVENT, None).map_err(
                 |source| {
                     Error::Access(AccessError {
@@ -347,6 +357,32 @@ impl LegacyDrmSurface {
             *dpms = true;
         }
 
+        // Redox: no MODE_PAGE_FLIP; SETCRTC with the unchanged mode is the flip, and the completion event is
+        // synthesized (device/redox_flip.rs).
+        #[cfg(target_os = "redox")]
+        {
+            self.fd
+                .set_crtc(
+                    self.crtc,
+                    Some(framebuffer),
+                    (0, 0),
+                    &current.connectors.iter().copied().collect::<Vec<connector::Handle>>(),
+                    Some(current.mode),
+                )
+                .map_err(|source| {
+                    Error::Access(AccessError {
+                        errmsg: "Failed to page flip (SETCRTC)",
+                        dev: self.fd.dev_path(),
+                        source,
+                    })
+                })?;
+            if event {
+                self.redox_flip_event(current.mode.vrefresh());
+            }
+            return Ok(());
+        }
+
+        #[cfg(not(target_os = "redox"))]
         ControlDevice::page_flip(
             &*self.fd,
             self.crtc,

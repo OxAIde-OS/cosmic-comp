@@ -14,6 +14,8 @@ pub(super) mod atomic;
 mod fd;
 pub use self::fd::{DrmDeviceFd, WeakDrmDeviceFd};
 pub(super) mod legacy;
+#[cfg(target_os = "redox")]
+pub(super) mod redox_flip;
 use crate::utils::{Buffer, DevPath, Size};
 
 use super::error::AccessError;
@@ -230,6 +232,11 @@ impl DrmDevice {
                 surfaces: Default::default(),
             },
             DrmDeviceNotifier {
+                #[cfg(target_os = "redox")]
+                flip_source: match &*internal {
+                    DrmDeviceInternal::Legacy(dev) => dev.redox_flip_source.lock().unwrap().take(),
+                    _ => None,
+                },
                 internal,
                 has_monotonic_timestamps,
                 token: None,
@@ -523,6 +530,8 @@ pub struct DrmDeviceNotifier {
     internal: Arc<DrmDeviceInternal>,
     has_monotonic_timestamps: bool,
     token: Option<Token>,
+    #[cfg(target_os = "redox")]
+    flip_source: Option<calloop::ping::PingSource>,
 }
 
 impl EventSource for DrmDeviceNotifier {
@@ -531,11 +540,28 @@ impl EventSource for DrmDeviceNotifier {
     type Ret = ();
     type Error = io::Error;
 
-    fn process_events<F>(&mut self, _: Readiness, token: Token, mut callback: F) -> io::Result<PostAction>
+    fn process_events<F>(&mut self, readiness: Readiness, token: Token, mut callback: F) -> io::Result<PostAction>
     where
         F: FnMut(Self::Event, &mut Self::Metadata) -> Self::Ret,
     {
         let _guard = self.internal.span().enter();
+
+        #[cfg(target_os = "redox")]
+        if Some(token) != self.token && self.flip_source.is_some() {
+            if let Some(source) = self.flip_source.as_mut() {
+                let _ = source.process_events(readiness, token, |_, _| {});
+            }
+            if let DrmDeviceInternal::Legacy(dev) = &*self.internal {
+                for (crtc, frame, time) in dev.redox_flips.take_events() {
+                    let metadata = EventMetadata {
+                        time: Time::Monotonic(time),
+                        sequence: frame,
+                    };
+                    callback(DrmEvent::VBlank(crtc), &mut Some(metadata));
+                }
+            }
+            return Ok(PostAction::Continue);
+        }
 
         if Some(token) != self.token {
             return Ok(PostAction::Continue);
@@ -578,6 +604,10 @@ impl EventSource for DrmDeviceNotifier {
     }
 
     fn register(&mut self, poll: &mut Poll, factory: &mut TokenFactory) -> calloop::Result<()> {
+        #[cfg(target_os = "redox")]
+        if let Some(source) = self.flip_source.as_mut() {
+            source.register(poll, factory)?;
+        }
         self.token = Some(factory.token());
         // Safety: the FD cannot be closed without removing the DrmDeviceNotifier from the event loop
         unsafe {
@@ -591,6 +621,10 @@ impl EventSource for DrmDeviceNotifier {
     }
 
     fn reregister(&mut self, poll: &mut Poll, factory: &mut TokenFactory) -> calloop::Result<()> {
+        #[cfg(target_os = "redox")]
+        if let Some(source) = self.flip_source.as_mut() {
+            source.reregister(poll, factory)?;
+        }
         self.token = Some(factory.token());
         poll.reregister(
             self.internal.as_fd(),
@@ -601,6 +635,10 @@ impl EventSource for DrmDeviceNotifier {
     }
 
     fn unregister(&mut self, poll: &mut Poll) -> calloop::Result<()> {
+        #[cfg(target_os = "redox")]
+        if let Some(source) = self.flip_source.as_mut() {
+            source.unregister(poll)?;
+        }
         self.token = None;
         poll.unregister(self.internal.as_fd())
     }

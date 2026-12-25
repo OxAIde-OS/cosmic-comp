@@ -334,6 +334,8 @@ impl DrmSurface {
     pub fn use_vrr(&self, vrr: bool) -> Result<(), Error> {
         match &*self.internal {
             DrmSurfaceInternal::Atomic(surf) => surf.use_vrr(vrr),
+            // "VRR off" is trivially true on the legacy API (called every frame)
+            DrmSurfaceInternal::Legacy(_) if !vrr => Ok(()),
             DrmSurfaceInternal::Legacy(_) => Err(Error::UnknownProperty {
                 handle: self.crtc.into(),
                 name: "VRR_ENABLED",

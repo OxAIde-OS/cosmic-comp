@@ -18,16 +18,26 @@ pub struct LegacyDrmDevice {
     pub(crate) active: Arc<AtomicBool>,
     old_state: HashMap<crtc::Handle, (crtc::Info, Vec<connector::Handle>)>,
     pub(super) span: tracing::Span,
+    #[cfg(target_os = "redox")]
+    pub(crate) redox_flips: super::redox_flip::RedoxFlips,
+    #[cfg(target_os = "redox")]
+    pub(super) redox_flip_source: std::sync::Mutex<Option<calloop::ping::PingSource>>,
 }
 
 impl LegacyDrmDevice {
     pub fn new(fd: DrmDeviceFd, active: Arc<AtomicBool>, disable_connectors: bool) -> Result<Self, Error> {
         let span = info_span!("drm_legacy");
+        #[cfg(target_os = "redox")]
+        let (redox_flips, redox_flip_source) = super::redox_flip::RedoxFlips::new();
         let mut dev = LegacyDrmDevice {
             fd,
             active,
             old_state: HashMap::new(),
             span,
+            #[cfg(target_os = "redox")]
+            redox_flips,
+            #[cfg(target_os = "redox")]
+            redox_flip_source: std::sync::Mutex::new(Some(redox_flip_source)),
         };
         let _guard = dev.span.enter();
 
