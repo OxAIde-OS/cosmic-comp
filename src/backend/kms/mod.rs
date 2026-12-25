@@ -1171,6 +1171,24 @@ impl KmsGuard<'_> {
             }
         }
 
+        // Bring-up diagnostics of the KMS port (warn level: the comp's logger caps its own crates there)
+        #[cfg(target_os = "redox")]
+        if !test_only {
+            for device in self.drm_devices.values() {
+                for surface in device.inner.surfaces.values() {
+                    warn!(
+                        "KMS output {}: config {:?}, mirroring {:?}, geometry {:?}, mode {:?}, scale {:?}",
+                        surface.output.name(),
+                        surface.output.config().enabled,
+                        surface.output.mirroring().map(|o| o.name()),
+                        surface.output.geometry(),
+                        surface.output.current_mode(),
+                        surface.output.current_scale()
+                    );
+                }
+            }
+        }
+
         Ok(())
     }
 }
