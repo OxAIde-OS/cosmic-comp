@@ -160,11 +160,12 @@ pub fn init_egl(gbm: &GbmDevice<DrmDeviceFd>) -> Result<EGLInternals> {
             .map(String::as_str)
             .filter(|e| wanted.iter().any(|w| e.contains(w)))
             .collect();
+        let (egl_ver, egl_nexts) = (display.get_egl_version(), display.extensions().len());
         tracing::warn!(
             "KMS EGL on GBM device {:?}: EGL {:?}, {} display extensions, relevant: {:?}",
             path.as_deref().map(Path::display).map(|d| d.to_string()),
-            display.get_egl_version(),
-            display.extensions().len(),
+            egl_ver,
+            egl_nexts,
             exts
         );
     }
