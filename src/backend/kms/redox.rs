@@ -66,7 +66,8 @@ pub struct RedoxSession {
     inner: Rc<RefCell<Inner>>,
 }
 
-extern "C" {
+unsafe extern "C" {
+    fn openat(dirfd: libc::c_int, path: *const libc::c_char, flags: libc::c_int, ...) -> libc::c_int;
     // relibc: path of an open file (the consumer's path ends with its VT number)
     fn redox_fpath(fd: libc::c_int, buf: *mut libc::c_void, count: libc::size_t) -> libc::ssize_t;
 }
@@ -84,7 +85,7 @@ impl RedoxSession {
 
         let name = CString::new("display").unwrap();
         let fd = unsafe {
-            libc::openat(
+            openat(
                 consumer.as_raw_fd(),
                 name.as_ptr(),
                 libc::O_CLOEXEC | libc::O_NONBLOCK | libc::O_RDWR,
