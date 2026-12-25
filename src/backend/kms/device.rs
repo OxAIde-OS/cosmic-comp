@@ -149,6 +149,25 @@ pub fn init_egl(gbm: &GbmDevice<DrmDeviceFd>) -> Result<EGLInternals> {
             path.as_deref().map(Path::display)
         )
     })?;
+    #[cfg(target_os = "redox")]
+    {
+        // warn level on purpose: the comp's logger caps cosmic_comp at warn in release builds (SP3 bring-up of
+        // the KMS session, cosmic-comp#6)
+        let wanted = ["dma_buf", "wayland", "image_base", "surfaceless", "platform_gbm", "device"];
+        let exts: Vec<&str> = display
+            .extensions()
+            .iter()
+            .map(String::as_str)
+            .filter(|e| wanted.iter().any(|w| e.contains(w)))
+            .collect();
+        tracing::warn!(
+            "KMS EGL on GBM device {:?}: EGL {:?}, {} display extensions, relevant: {:?}",
+            path.as_deref().map(Path::display).map(|d| d.to_string()),
+            display.get_egl_version(),
+            display.extensions().len(),
+            exts
+        );
+    }
     let device = EGLDevice::device_for_display(&display).with_context(|| {
         format!(
             "Unable to find matching egl device for {:?}",

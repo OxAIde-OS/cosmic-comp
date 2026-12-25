@@ -30,7 +30,7 @@ use smithay::{
     },
     reexports::rustix::fs::OFlags,
 };
-use tracing::{info, warn};
+use tracing::warn;
 
 /// The only DRM device: the file is the display file handed out by the input scheme.
 pub const CARD_PATH: &str = "/dev/dri/card0";
@@ -102,7 +102,8 @@ impl RedoxSession {
             .then(|| std::str::from_utf8(&buf[..n as usize]).ok())
             .flatten()
             .and_then(|path| path.rsplit(|c: char| !c.is_ascii_digit()).next()?.parse().ok());
-        info!("Redox KMS session: input consumer on VT {:?}", vt);
+        // warn level on purpose: the comp's logger caps cosmic_comp at warn in release builds
+        warn!("Redox KMS session: input consumer on VT {:?} (activate with `inputd -A <vt>`)", vt);
 
         Ok((
             Self {
