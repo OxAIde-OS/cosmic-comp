@@ -341,6 +341,18 @@ impl Config {
 
     fn load_dynamic(xdg: &xdg::BaseDirectories) -> DynamicConfig {
         let output_path = xdg.place_state_file("cosmic-comp/outputs.ron").ok();
+        // Redox: mirroring the external display is the default (see `mirror_external_outputs`). An output layout
+        // saved before that default existed (extended) would win over it, so it is dropped once.
+        #[cfg(target_os = "redox")]
+        if let (Some(path), Ok(marker)) = (
+            output_path.as_ref(),
+            xdg.place_state_file("cosmic-comp/.mirror-default"),
+        ) {
+            if !marker.exists() {
+                let _ = std::fs::remove_file(path);
+                let _ = std::fs::write(&marker, b"1\n");
+            }
+        }
         let outputs = load_outputs(output_path.as_ref());
         let numlock_path = xdg.place_state_file("cosmic-comp/numlock.ron").ok();
         let numlock = Self::load_numlock(&numlock_path);
@@ -538,6 +550,9 @@ impl Config {
                     output.config_mut().enabled = OutputState::Enabled;
                 }
             }
+
+            #[cfg(target_os = "redox")]
+            mirror_external_outputs(&outputs);
 
             // we don't have a config, so lets generate somewhat sane positions
             let mut w = 0;
@@ -982,5 +997,32 @@ impl From<Output> for CompOutputInfo {
             make: physical.make,
             model: physical.model,
         })
+    }
+}
+
+/// Redox (Surface Pro 3): without a saved layout, every enabled output except the internal one mirrors the internal
+/// one, so a camera or projector on the external port shows the session. The panel and dock stay on the internal
+/// output (a mirroring output is not a workspace output). `/etc/cosmic-comp-extend` keeps the extended default.
+#[cfg(target_os = "redox")]
+fn mirror_external_outputs(outputs: &[smithay::output::Output]) {
+    if outputs.len() < 2 || std::path::Path::new("/etc/cosmic-comp-extend").exists() {
+        return;
+    }
+    let is_internal = |o: &smithay::output::Output| {
+        let n = o.name();
+        n.starts_with("eDP") || n.starts_with("LVDS") || n.starts_with("DSI")
+    };
+    let Some(primary) = outputs
+        .iter()
+        .find(|o| is_internal(o) && o.config().enabled == OutputState::Enabled)
+        .or_else(|| outputs.iter().find(|o| o.config().enabled == OutputState::Enabled))
+    else {
+        return;
+    };
+    for output in outputs {
+        if output != primary && output.config().enabled == OutputState::Enabled {
+            warn!("mirroring output {} onto {}", output.name(), primary.name());
+            output.config_mut().enabled = OutputState::Mirroring(primary.name());
+        }
     }
 }
