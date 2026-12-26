@@ -146,7 +146,7 @@ pub struct SurfaceThreadState {
     output: Output,
     mirroring: Option<Output>,
     #[cfg(target_os = "redox")]
-    mirror_trace: Option<(Option<String>, Option<smithay::utils::Size<i32, smithay::utils::Physical>>, smithay::utils::Size<i32, smithay::utils::Logical>)>,
+    mirror_trace: Option<(Option<String>, Option<smithay::utils::Size<i32, smithay::utils::Physical>>, (i32, i32))>,
     screen_filter: ScreenFilter,
     postprocess_textures: HashMap<DrmNode, PostprocessState>,
 
@@ -1055,7 +1055,7 @@ impl SurfaceThreadState {
             let key = (
                 self.mirroring.as_ref().map(|o| o.name()),
                 self.output.current_mode().map(|m| m.size),
-                self.output.geometry().size,
+                (self.output.geometry().size.w, self.output.geometry().size.h),
             );
             if self.mirror_trace.as_ref() != Some(&key) {
                 warn!(
