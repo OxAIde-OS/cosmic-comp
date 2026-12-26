@@ -742,6 +742,7 @@ impl SurfaceThreadState {
 
     #[profiling::function]
     fn on_vblank(&mut self, metadata: Option<DrmEventMetadata>) {
+        sp3_flip_trace("vblank", &self.state);
         let Some(compositor) = self.compositor.as_mut() else {
             return;
         };
@@ -912,6 +913,7 @@ impl SurfaceThreadState {
     }
 
     fn queue_redraw(&mut self, force: bool) {
+        sp3_flip_trace("queue_redraw", &self.state);
         let Some(_compositor) = self.compositor.as_mut() else {
             return;
         };
@@ -989,6 +991,7 @@ impl SurfaceThreadState {
 
     #[profiling::function]
     fn redraw(&mut self, estimated_presentation: Duration) -> Result<()> {
+        sp3_flip_trace("redraw", &self.state);
         let Some(compositor) = self.compositor.as_mut() else {
             return Ok(());
         };
@@ -1957,4 +1960,20 @@ fn postprocess_elements<'a>(
     )
     .map(CosmicElement::<GlMultiRenderer>::Postprocess)
     .collect::<Vec<_>>()
+}
+
+/// Bring-up diagnostics (warn level: the comp caps its log at warn): the first 80 events of the KMS surface thread.
+fn sp3_flip_trace(what: &str, state: &QueueState) {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    static N: AtomicU32 = AtomicU32::new(0);
+    if N.fetch_add(1, Ordering::Relaxed) < 80 {
+        let st = match state {
+            QueueState::Idle => "Idle",
+            QueueState::Queued(_) => "Queued",
+            QueueState::WaitingForVBlank { .. } => "WaitingForVBlank",
+            QueueState::WaitingForEstimatedVBlank(_) => "WaitingForEstimatedVBlank",
+            QueueState::WaitingForEstimatedVBlankAndQueued { .. } => "WaitingForEstimatedVBlankAndQueued",
+        };
+        tracing::warn!("SP3 kms-trace: {what} in state {st}");
+    }
 }
