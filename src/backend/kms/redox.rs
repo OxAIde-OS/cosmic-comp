@@ -100,12 +100,19 @@ impl RedoxSession {
 
         let mut buf = [0u8; 256];
         let n = unsafe { redox_fpath(consumer.as_raw_fd(), buf.as_mut_ptr().cast(), buf.len() - 1) };
-        let vt = (n > 0)
+        let vt: Option<usize> = (n > 0)
             .then(|| std::str::from_utf8(&buf[..n as usize]).ok())
             .flatten()
             .and_then(|path| path.rsplit(|c: char| !c.is_ascii_digit()).next()?.parse().ok());
         // warn level on purpose: the comp's logger caps cosmic_comp at warn in release builds
         warn!("Redox KMS session: input consumer on VT {:?} (activate with `inputd -A <vt>`)", vt);
+        // COSMIC_ACTIVATE_VT=1 (set by the greeter/session launch scripts): show this compositor's VT now.
+        if let (Some(vt), Some(_)) = (vt, std::env::var_os("COSMIC_ACTIVATE_VT")) {
+            match std::process::Command::new("inputd").arg("-A").arg(vt.to_string()).status() {
+                Ok(status) if status.success() => warn!("Redox KMS session: activated VT {}", vt),
+                other => warn!("Redox KMS session: `inputd -A {}` failed: {:?}", vt, other),
+            }
+        }
 
         Ok((
             Self {

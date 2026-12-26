@@ -543,8 +543,10 @@ impl LockedBackend<'_> {
                 .borrow();
 
             output.set_mirroring(match &final_config.enabled {
-                OutputState::Mirroring(conn) => shell_ref
-                    .outputs()
+                // Look the target up among all outputs: it may not have been added to the shell yet in this loop
+                // (the mirroring output can come first), which left `mirroring()` unset on Redox.
+                OutputState::Mirroring(conn) => all_outputs
+                    .iter()
                     .find(|output| &output.name() == conn)
                     .cloned(),
                 _ => None,

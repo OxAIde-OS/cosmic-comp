@@ -145,6 +145,8 @@ pub struct SurfaceThreadState {
 
     output: Output,
     mirroring: Option<Output>,
+    #[cfg(target_os = "redox")]
+    mirror_trace: Option<(Option<String>, Option<smithay::utils::Size<i32, smithay::utils::Physical>>, (i32, i32))>,
     screen_filter: ScreenFilter,
     postprocess_textures: HashMap<DrmNode, PostprocessState>,
 
@@ -541,6 +543,8 @@ fn surface_thread(
 
         output,
         mirroring: None,
+        #[cfg(target_os = "redox")]
+        mirror_trace: None,
         screen_filter,
         postprocess_textures: HashMap::new(),
 
@@ -1046,6 +1050,28 @@ impl SurfaceThreadState {
         if has_active_fullscreen || animations_going {
             // skip overlay plane assign if we have a fullscreen surface or dynamic contents to save on tests
             remove_frame_flags |= FrameFlags::ALLOW_OVERLAY_PLANE_SCANOUT;
+        }
+
+        #[cfg(target_os = "redox")]
+        {
+            // Mirroring bring-up diagnostics: one line per change of the render path.
+            let key = (
+                self.mirroring.as_ref().map(|o| o.name()),
+                self.output.current_mode().map(|m| m.size),
+                (self.output.geometry().size.w, self.output.geometry().size.h),
+            );
+            if self.mirror_trace.as_ref() != Some(&key) {
+                warn!(
+                    "SP3 mirror: output {} mirroring {:?} mode {:?} geometry {:?} source mode {:?} scale {:?}",
+                    self.output.name(),
+                    key.0,
+                    key.1,
+                    key.2,
+                    self.mirroring.as_ref().and_then(|o| o.current_mode()).map(|m| m.size),
+                    self.mirroring.as_ref().map(|o| o.current_scale().fractional_scale()),
+                );
+                self.mirror_trace = Some(key);
+            }
         }
 
         let mut vrr = matches!(self.vrr_mode, AdaptiveSync::Force);
@@ -1919,11 +1945,13 @@ fn postprocess_elements<'a>(
             postprocess_state.output_config.size.to_logical(1).to_f64(),
         )),
         Some(
+            // Size the element for the TARGET output scale: the elements are drawn and constrained on the target, so a
+            // mirrored output with another scale (eDP 1.5 onto a 1.0 DP) was drawn 1:1 instead of fitted.
             postprocess_state
                 .output_config
                 .size
                 .to_f64()
-                .to_logical(postprocess_state.output_config.fractional_scale)
+                .to_logical(output.current_scale().fractional_scale())
                 .to_i32_round(),
         ),
         Kind::Unspecified,
@@ -1956,7 +1984,7 @@ fn postprocess_elements<'a>(
         Rectangle::new(Point::from((0, 0)), postprocess_state.output_config.size),
         ConstrainScaleBehavior::Fit,
         ConstrainAlign::CENTER,
-        postprocess_state.output_config.fractional_scale,
+        output.current_scale().fractional_scale(),
     )
     .map(CosmicElement::<GlMultiRenderer>::Postprocess)
     .collect::<Vec<_>>()
