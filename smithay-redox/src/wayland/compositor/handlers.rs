@@ -537,7 +537,12 @@ pub(crate) struct SubsurfaceState {
 impl SubsurfaceState {
     fn new() -> SubsurfaceState {
         SubsurfaceState {
-            sync: AtomicBool::new(true),
+            // Redox workaround (OxAIde-OS/cosmic-comp#10): a sync subsurface keeps the buffer it replaced until the parent
+            // commits, which deadlocks the COSMIC greeter (softbuffer waits for the release before the parent commits).
+            // Subsurfaces therefore start desynchronized; set_sync still works, /etc/cosmic-comp-sync restores the default.
+            sync: AtomicBool::new(
+                cfg!(not(target_os = "redox")) || std::path::Path::new("/etc/cosmic-comp-sync").exists(),
+            ),
         }
     }
 }
