@@ -145,6 +145,8 @@ pub struct SurfaceThreadState {
 
     output: Output,
     mirroring: Option<Output>,
+    #[cfg(target_os = "redox")]
+    mirror_trace: Option<(Option<String>, Option<smithay::utils::Size<i32, smithay::utils::Physical>>, smithay::utils::Size<i32, smithay::utils::Logical>)>,
     screen_filter: ScreenFilter,
     postprocess_textures: HashMap<DrmNode, PostprocessState>,
 
@@ -541,6 +543,8 @@ fn surface_thread(
 
         output,
         mirroring: None,
+        #[cfg(target_os = "redox")]
+        mirror_trace: None,
         screen_filter,
         postprocess_textures: HashMap::new(),
 
@@ -1043,6 +1047,28 @@ impl SurfaceThreadState {
         if has_active_fullscreen || animations_going {
             // skip overlay plane assign if we have a fullscreen surface or dynamic contents to save on tests
             remove_frame_flags |= FrameFlags::ALLOW_OVERLAY_PLANE_SCANOUT;
+        }
+
+        #[cfg(target_os = "redox")]
+        {
+            // Mirroring bring-up diagnostics: one line per change of the render path.
+            let key = (
+                self.mirroring.as_ref().map(|o| o.name()),
+                self.output.current_mode().map(|m| m.size),
+                self.output.geometry().size,
+            );
+            if self.mirror_trace.as_ref() != Some(&key) {
+                warn!(
+                    "SP3 mirror: output {} mirroring {:?} mode {:?} geometry {:?} source mode {:?} scale {:?}",
+                    self.output.name(),
+                    key.0,
+                    key.1,
+                    key.2,
+                    self.mirroring.as_ref().and_then(|o| o.current_mode()).map(|m| m.size),
+                    self.mirroring.as_ref().map(|o| o.current_scale().fractional_scale()),
+                );
+                self.mirror_trace = Some(key);
+            }
         }
 
         let mut vrr = matches!(self.vrr_mode, AdaptiveSync::Force);

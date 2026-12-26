@@ -556,13 +556,16 @@ impl Config {
 
             // we don't have a config, so lets generate somewhat sane positions
             let mut w = 0;
+            let is_mirror = |o: &smithay::output::Output| {
+                o.mirroring().is_some() || matches!(o.config().enabled, OutputState::Mirroring(_))
+            };
             if !outputs.iter().any(|o| o.config().xwayland_primary) {
                 // if we don't have a primary output for xwayland from a previous config, pick one
-                if let Some(primary) = outputs.iter().find(|o| o.mirroring().is_none()) {
+                if let Some(primary) = outputs.iter().find(|o| !is_mirror(o)) {
                     primary.config_mut().xwayland_primary = true;
                 }
             }
-            for output in outputs.iter().filter(|o| o.mirroring().is_none()) {
+            for output in outputs.iter().filter(|o| !is_mirror(o)) {
                 {
                     let mut config = output.config_mut();
                     config.position = (w, 0);
