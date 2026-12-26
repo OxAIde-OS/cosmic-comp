@@ -16,6 +16,25 @@ fn monotonic_now() -> Duration {
     Duration::new(ts.tv_sec as u64, ts.tv_nsec as u32)
 }
 
+/// Bring-up diagnostics (OxAIde-OS/cosmic-comp#8): counters of the synthesized flip events, printed at warn level
+/// by a monitor thread whenever they change (queued by the comp, pushed by the helper thread, taken by the loop).
+pub static QUEUED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+pub static PUSHED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+pub static TAKEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+fn monitor() {
+    use std::sync::atomic::Ordering::Relaxed;
+    let mut prev = (u64::MAX, 0, 0);
+    loop {
+        std::thread::sleep(Duration::from_secs(1));
+        let now = (QUEUED.load(Relaxed), PUSHED.load(Relaxed), TAKEN.load(Relaxed));
+        if now != prev {
+            eprintln!("SP3 flip-events: queued {} pushed {} taken {}", now.0, now.1, now.2);
+            prev = now;
+        }
+    }
+}
+
 #[derive(Debug, Default)]
 struct Shared {
     events: VecDeque<(crtc::Handle, u32, Duration)>,
@@ -38,6 +57,7 @@ impl RedoxFlips {
         let _ = std::thread::Builder::new()
             .name("drm-flip-events".into())
             .spawn(move || flip_thread(rx, thread_shared, ping));
+        let _ = std::thread::Builder::new().name("drm-flip-monitor".into()).spawn(monitor);
         (Self { shared, tx }, source)
     }
 
@@ -57,11 +77,14 @@ impl RedoxFlips {
         entry.1 = entry.1.wrapping_add(1);
         let frame = entry.1;
         drop(shared);
+        QUEUED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let _ = self.tx.send((crtc, frame, deadline));
     }
 
     pub fn take_events(&self) -> Vec<(crtc::Handle, u32, Duration)> {
-        self.shared.lock().unwrap().events.drain(..).collect()
+        let v: Vec<_> = self.shared.lock().unwrap().events.drain(..).collect();
+        TAKEN.fetch_add(v.len() as u64, std::sync::atomic::Ordering::Relaxed);
+        v
     }
 }
 
@@ -72,6 +95,7 @@ fn flip_thread(rx: mpsc::Receiver<(crtc::Handle, u32, Duration)>, shared: Arc<Mu
             std::thread::sleep(deadline - now);
         }
         shared.lock().unwrap().events.push_back((crtc, frame, deadline));
+        PUSHED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         ping.ping();
     }
 }
