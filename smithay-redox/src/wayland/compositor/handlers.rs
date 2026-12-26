@@ -537,7 +537,9 @@ pub(crate) struct SubsurfaceState {
 impl SubsurfaceState {
     fn new() -> SubsurfaceState {
         SubsurfaceState {
-            sync: AtomicBool::new(true),
+            // DIAG (i8desync): subsurfaces start desynchronized on Redox, to test whether the greeter freeze is the
+            // sync-subsurface cache holding the replaced shm buffer (OxAIde-OS/cosmic-comp#8).
+            sync: AtomicBool::new(cfg!(not(target_os = "redox"))),
         }
     }
 }
