@@ -161,6 +161,19 @@ pub fn run(hooks: crate::hooks::Hooks) -> Result<(), Box<dyn Error>> {
         warn!(?err, "Failed to watch theme");
     }
 
+    // Redox bring-up (OxAIde-OS/cosmic-comp#8): Wayland events produced off the main thread (wl_buffer.release
+    // when the KMS surface thread drops the last reference of a presented shm buffer) are only sent by the
+    // flush at the end of a loop iteration, and an idle loop does not iterate: a client waiting for the
+    // release (softbuffer) and the idle comp then wait for each other. Iterate regularly (the tick is cheap).
+    #[cfg(target_os = "redox")]
+    {
+        use calloop::timer::{TimeoutAction, Timer};
+        let _ = event_loop.handle().insert_source(
+            Timer::from_duration(std::time::Duration::from_millis(50)),
+            |_, _, _| TimeoutAction::ToDuration(std::time::Duration::from_millis(50)),
+        );
+    }
+
     // run the event loop
     event_loop.run(None, &mut state, |state| {
         // shall we shut down?
