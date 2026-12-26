@@ -24,6 +24,7 @@ impl From<CompList> for cosmic_randr_shell::List {
             // for mode in output. {}
             list.outputs.insert(cosmic_randr_shell::Output {
                 name: info.connector,
+                serial_number: String::new(),
                 enabled: !matches!(output.enabled, OutputState::Disabled),
                 mirroring: match output.enabled {
                     OutputState::Mirroring(m) => Some(m),
