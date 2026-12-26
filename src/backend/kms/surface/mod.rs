@@ -1962,18 +1962,44 @@ fn postprocess_elements<'a>(
     .collect::<Vec<_>>()
 }
 
-/// Bring-up diagnostics (warn level: the comp caps its log at warn): the first 80 events of the KMS surface thread.
-fn sp3_flip_trace(what: &str, state: &QueueState) {
+/// Bring-up diagnostics (warn level: the comp caps its log at warn): the first 30 events of the KMS surface
+/// thread, then a per-(event, state) count summary every 3 s while the counts change, plus the last event.
+fn sp3_flip_trace(what: &'static str, state: &QueueState) {
+    use std::collections::BTreeMap;
+    use std::sync::Mutex;
     use std::sync::atomic::{AtomicU32, Ordering};
     static N: AtomicU32 = AtomicU32::new(0);
-    if N.fetch_add(1, Ordering::Relaxed) < 80 {
-        let st = match state {
-            QueueState::Idle => "Idle",
-            QueueState::Queued(_) => "Queued",
-            QueueState::WaitingForVBlank { .. } => "WaitingForVBlank",
-            QueueState::WaitingForEstimatedVBlank(_) => "WaitingForEstimatedVBlank",
-            QueueState::WaitingForEstimatedVBlankAndQueued { .. } => "WaitingForEstimatedVBlankAndQueued",
-        };
+    static COUNTS: Mutex<BTreeMap<String, u64>> = Mutex::new(BTreeMap::new());
+    static LAST: Mutex<Option<(String, std::time::Instant)>> = Mutex::new(None);
+    let st = match state {
+        QueueState::Idle => "Idle",
+        QueueState::Queued(_) => "Queued",
+        QueueState::WaitingForVBlank { .. } => "WaitingForVBlank",
+        QueueState::WaitingForEstimatedVBlank(_) => "WaitingForEstimatedVBlank",
+        QueueState::WaitingForEstimatedVBlankAndQueued { .. } => "WaitingForEstimatedVBlankAndQueued",
+    };
+    let n = N.fetch_add(1, Ordering::Relaxed);
+    if n < 30 {
         tracing::warn!("SP3 kms-trace: {what} in state {st}");
+    }
+    *COUNTS.lock().unwrap().entry(format!("{what}/{st}")).or_insert(0) += 1;
+    *LAST.lock().unwrap() = Some((format!("{what}/{st}"), std::time::Instant::now()));
+    if n == 0 {
+        std::thread::spawn(|| {
+            let mut prev: Option<BTreeMap<String, u64>> = None;
+            loop {
+                std::thread::sleep(std::time::Duration::from_secs(3));
+                let now = COUNTS.lock().unwrap().clone();
+                if prev.as_ref() != Some(&now) {
+                    let last = LAST.lock().unwrap().clone();
+                    tracing::warn!(
+                        "SP3 kms-trace summary: {:?} last {:?}",
+                        now,
+                        last.map(|(w, t)| format!("{w} {} ms ago", t.elapsed().as_millis()))
+                    );
+                    prev = Some(now);
+                }
+            }
+        });
     }
 }
