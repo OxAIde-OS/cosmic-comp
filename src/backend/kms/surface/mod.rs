@@ -1942,11 +1942,13 @@ fn postprocess_elements<'a>(
             postprocess_state.output_config.size.to_logical(1).to_f64(),
         )),
         Some(
+            // Size the element for the TARGET output scale: the elements are drawn and constrained on the target, so a
+            // mirrored output with another scale (eDP 1.5 onto a 1.0 DP) was drawn 1:1 instead of fitted.
             postprocess_state
                 .output_config
                 .size
                 .to_f64()
-                .to_logical(postprocess_state.output_config.fractional_scale)
+                .to_logical(output.current_scale().fractional_scale())
                 .to_i32_round(),
         ),
         Kind::Unspecified,
@@ -1979,7 +1981,7 @@ fn postprocess_elements<'a>(
         Rectangle::new(Point::from((0, 0)), postprocess_state.output_config.size),
         ConstrainScaleBehavior::Fit,
         ConstrainAlign::CENTER,
-        postprocess_state.output_config.fractional_scale,
+        output.current_scale().fractional_scale(),
     )
     .map(CosmicElement::<GlMultiRenderer>::Postprocess)
     .collect::<Vec<_>>()
